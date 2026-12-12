@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="strict-origin">
+  <meta name="theme-color" content="#09090b">
+  <meta name="robots" content="noindex">
+  <title>پنل مدیریت | پروژه‌های هوش مصنوعی</title>
+  <link rel="icon" href="../assets/mofid-academy-logo.webp">
+  <link rel="stylesheet" href="../styles.css?v=admin-page">
+  <script type="module" src="../app.js?v=admin-page"></script>
+</head>
+<body data-page="admin">
+  <a class="skip" href="#main">رفتن به محتوا</a>
+  <header class="admin-wrap header admin-header glass">
+    <a class="identity" href="../">
+      <img src="../assets/mofid-academy-logo.webp" alt="" width="42" height="42">
+      <strong>بازگشت به پروژه‌ها</strong>
+    </a>
+    <div class="account">
+      <span id="account-name" dir="auto"></span>
+      <button class="button secondary" id="sign-out" hidden>خروج</button>
+      <button class="icon-button" id="theme" type="button" aria-label="تغییر حالت نمایش" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14a8.3 8.3 0 0 1-10.7-10.5A8.6 8.6 0 1 0 20.5 14Z"/></svg>
+      </button>
+    </div>
+  </header>
+  <main id="main" class="admin-wrap stage admin-stage glass">
+    <h1>پنل مدیریت</h1>
+    <p id="mode" class="notice" hidden></p>
+    <p id="alert" class="notice error" role="alert" hidden></p>
+    <button id="new-project" class="button primary" hidden>＋ ثبت پروژه</button>
+    <form id="admin-login" hidden>
+      <label for="admin-email">ایمیل مدیر</label>
+      <input id="admin-email" type="email" autocomplete="username" dir="ltr" required>
+      <label for="admin-password">رمز مدیریت</label>
+      <input id="admin-password" type="password" autocomplete="current-password" dir="ltr" required>
+      <div class="actions"><button type="submit" class="button primary">ورود به پنل</button></div>
+    </form>
+    <button id="recover-admin" type="button" class="button secondary" hidden>بازنشانی رمز مدیر</button>
+    <form id="new-admin-password" hidden>
+      <label for="replacement-password">رمز جدید</label>
+      <input id="replacement-password" type="password" autocomplete="new-password" minlength="8" required>
+      <div class="actions"><button type="submit" class="button primary">ذخیرهٔ رمز جدید</button></div>
+    </form>
+    <p id="manage-note" class="notice" role="status" hidden></p>
+    <div id="managed-projects" class="managed-projects"></div>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <h2 id="editor-title"></h2>
+      <label for="entry-title">عنوان</label>
+      <input id="entry-title" name="title" maxlength="120" required>
+      <div id="version-field" hidden>
+        <label for="entry-version">شمارهٔ نسخه</label>
+        <input id="entry-version" name="version" maxlength="40" dir="ltr" placeholder="v1.1.0">
+      </div>
+      <label for="entry-body" id="body-label">توضیح</label>
+      <textarea id="entry-body" name="body" rows="4" maxlength="3000" required></textarea>
+      <label for="entry-url" id="url-label">لینک پروژه</label>
+      <input id="entry-url" name="url" type="url" maxlength="1000" dir="ltr" placeholder="https://">
+      <p id="editor-error" role="alert" class="error" hidden></p>
+      <div class="actions"><button class="button primary">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
