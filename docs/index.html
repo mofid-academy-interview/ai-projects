@@ -8,8 +8,11 @@
   <title>پروژه‌های هوش مصنوعی | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
   <link rel="preload" href="./studio.webp?v=mofid-market" as="image">
-  <link rel="stylesheet" href="./styles.css?v=admin-email">
-  <script type="module" src="./app.js?v=admin-email"></script>
+  <link rel="stylesheet" href="./styles.css?v=compact-scene">
+  <script type="module" src="./app.js?v=compact-scene"></script>
+  <script type="importmap">{"imports":{"react":"https://esm.sh/react@19.2.3","react/jsx-runtime":"https://esm.sh/react@19.2.3/jsx-runtime","react-dom/client":"https://esm.sh/react-dom@19.2.3/client?external=react","@splinetool/react-spline":"https://esm.sh/@splinetool/react-spline@4.1.0?external=react,react-dom","framer-motion":"https://esm.sh/framer-motion@12.23.26?external=react,react-dom","react-dom":"https://esm.sh/react-dom@19.2.3?external=react"}}</script>
+  <link rel="stylesheet" href="./home.css">
+  <script type="module" src="./home.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -18,6 +21,7 @@
       <img src="./assets/mofid-academy-logo.webp" alt="" width="42" height="42">
       <strong>آکادمی مفید</strong>
     </a>
+    <div id="liquid-nav"></div>
     <label class="search" id="search-box">
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
       <input id="search" type="search" placeholder="جست‌وجوی پروژه" aria-label="جست‌وجوی پروژه">
@@ -41,7 +45,7 @@
     <p id="mode" class="notice" hidden></p>
     <p id="alert" class="notice error" role="alert" hidden></p>
     <section id="board">
-      <div class="hero">
+      <div id="interactive-hero" class="hero">
         <h1>پروژه‌های هوش مصنوعی</h1>
       </div>
       <div class="overview" aria-label="نمای کلی">
@@ -49,7 +53,7 @@
         <div class="metric"><span>نسخه‌های منتشرشده</span><strong id="total-updates">۰</strong></div>
         <div class="metric"><span>نظرها و پاسخ‌ها</span><strong id="total-comments">۰</strong></div>
       </div>
-      <div class="section-top"><h2>همهٔ پروژه‌ها <span id="count" class="count"></span></h2></div>
+      <div id="project-list" class="section-top"><h2>همهٔ پروژه‌ها <span id="count" class="count"></span></h2></div>
       <div id="projects" class="projects"></div>
     </section>
     <section id="detail" hidden>
@@ -122,7 +126,7 @@
       <div class="card-top"><span class="project-icon" aria-hidden="true"></span><span class="date muted"></span></div>
       <h3><a class="card-link"></a></h3>
       <p class="description"></p>
-      <div class="card-bottom"><span class="author"></span><a class="external">باز کردن لینک</a></div>
+      <div class="card-bottom"><a class="external">باز کردن لینک</a></div>
     </article>
   </template>
 </body>

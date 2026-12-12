@@ -62,7 +62,8 @@ function projectUrl(id, showManage = false) {
 }
 
 function name() {
-  return String(user?.user_metadata?.user_name || user?.user_metadata?.name || 'کاربر').slice(0, 100);
+  const label = user?.user_metadata?.name || user?.user_metadata?.user_name;
+  return label && label.toLowerCase() !== 'mofid-academy-interview' ? label.slice(0, 100) : 'کاربر';
 }
 
 function seedDemo() {
@@ -188,7 +189,7 @@ function renderBoard(projects) {
     title.href = projectUrl(project.id);
     card.querySelector('.project-icon').textContent = project.title.trim().charAt(0);
     card.querySelector('.description').textContent = project.description;
-    card.querySelector('.author').textContent = project.author_name;
+    
     card.querySelector('.date').textContent = formatDate.format(new Date(project.created_at));
     externalLink(card.querySelector('.external'), project.url);
     return card;
@@ -205,7 +206,7 @@ function resetReply() {
 function renderDetail(project, updates, comments) {
   const heading = make('h1', project.title);
   const description = make('p', project.description, 'description');
-  const author = make('p', project.author_name, 'muted');
+  
   const actions = make('div', '', 'actions');
   const source = make('a', 'باز کردن لینک پروژه ↗', 'button primary');
   externalLink(source, project.url);
@@ -219,7 +220,7 @@ function renderDetail(project, updates, comments) {
     }
   });
   actions.append(source, share);
-  $('project-header').replaceChildren(heading, description, author, actions);
+  $('project-header').replaceChildren(heading, description, actions);
   $('new-update').hidden = !canManage(project);
   $('comment-form').hidden = !user;
   $('comment-guest').hidden = Boolean(user) || !client;
@@ -249,11 +250,11 @@ function renderDetail(project, updates, comments) {
     const row = make('article', '', 'entry');
     row.id = 'comment-' + comment.id;
     const meta = make('div', '', 'comment-meta');
-    meta.append(make('strong', comment.author_name), make('time', formatDate.format(new Date(comment.created_at)), 'date muted'));
+    meta.append(make('strong', comment.author_name === 'mofid-academy-interview' ? 'مدیر' : comment.author_name), make('time', formatDate.format(new Date(comment.created_at)), 'date muted'));
     row.append(meta);
     const replied = allComments.get(comment.parent_id);
     if (replied) {
-      const target = make('a', 'در پاسخ به ' + replied.author_name, 'reply-to');
+      const target = make('a', 'در پاسخ به ' + (replied.author_name === 'mofid-academy-interview' ? 'مدیر' : replied.author_name), 'reply-to');
       target.href = '#comment-' + replied.id;
       row.append(target);
     }
@@ -262,7 +263,7 @@ function renderDetail(project, updates, comments) {
       const reply = make('button', 'پاسخ', 'reply-link');
       reply.addEventListener('click', () => {
         parent = comment.id;
-        $('comment-label').textContent = 'پاسخ به ' + comment.author_name;
+        $('comment-label').textContent = 'پاسخ به ' + (comment.author_name === 'mofid-academy-interview' ? 'مدیر' : comment.author_name);
         $('cancel-reply').hidden = false;
         $('comment-body').focus();
       });
