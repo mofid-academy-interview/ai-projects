@@ -11,7 +11,6 @@ const demoUser = { id: 'demo', user_metadata: { user_name: 'عضو نمونه' }
 let client;
 let githubEnabled = false;
 let recoveringAdmin = false;
-const adminEmail = 'mirsheriseyedmilad@gmail.com';
 let user;
 let member = false;
 let admin = false;
@@ -144,7 +143,7 @@ function canManage(project) {
 function renderManage(projects) {
   $('admin-login').hidden = !client || member || recoveringAdmin;
   $('recover-admin').hidden = $('admin-login').hidden;
-  $('new-admin-password').hidden = !recoveringAdmin;
+  $('new-admin-password').hidden = !recoveringAdmin || !admin;
   setMessage('manage-note', !member && user ? 'برای مدیریت، رمز پنل را وارد کنید.' : '');
   const owned = projects.filter(canManage);
   if (!owned.length) {
@@ -452,7 +451,7 @@ $('admin-login').addEventListener('submit', async (event) => {
   event.submitter.disabled = true;
   try {
     const { data, error } = await client.auth.signInWithPassword({
-      email: adminEmail, password,
+      email: $('admin-email').value.trim(), password,
     });
     if (error || !data.user) throw error || new Error('Missing user');
     const result = await client.from('ai_members').select('role').eq('user_id', data.user.id).maybeSingle();
@@ -470,9 +469,11 @@ $('admin-login').addEventListener('submit', async (event) => {
 
 $('recover-admin').addEventListener('click', async (event) => {
   const button = event.currentTarget;
+  const email = $('admin-email');
+  if (!email.reportValidity()) return;
   button.disabled = true;
   try {
-    const { error } = await client.auth.resetPasswordForEmail(adminEmail, { redirectTo: projectUrl() });
+    const { error } = await client.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: projectUrl() });
     setMessage('manage-note', error ? 'ارسال ایمیل انجام نشد. کمی بعد دوباره تلاش کنید.' : 'لینک تغییر رمز به ایمیل مدیر ارسال شد. لینک را در همین مرورگر باز کنید.');
   } catch {
     setMessage('manage-note', 'ارتباط با سامانه برقرار نشد.');
@@ -516,7 +517,7 @@ async function start() {
       auth: { flowType: 'pkce', storageKey: 'mofid-ai-projects-auth' },
     });
     client.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY' && session?.user?.email?.toLowerCase() === adminEmail) {
+      if (event === 'PASSWORD_RECOVERY' && session?.user) {
         recoveringAdmin = true;
         history.replaceState(null, '', projectUrl(null, true));
       }
