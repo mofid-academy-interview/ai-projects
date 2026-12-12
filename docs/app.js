@@ -10,6 +10,8 @@ const lists = { ai_projects: [], ai_updates: [], ai_comments: [] };
 const demoUser = { id: 'demo', user_metadata: { user_name: 'عضو نمونه' } };
 let client;
 let githubEnabled = false;
+let recoveringAdmin = false;
+const adminEmail = 'mirsheriseyedmilad@gmail.com';
 let user;
 let member = false;
 let admin = false;
@@ -140,7 +142,9 @@ function canManage(project) {
 }
 
 function renderManage(projects) {
-  $('admin-login').hidden = !client || member;
+  $('admin-login').hidden = !client || member || recoveringAdmin;
+  $('recover-admin').hidden = $('admin-login').hidden;
+  $('new-admin-password').hidden = !recoveringAdmin;
   setMessage('manage-note', !member && user ? 'برای مدیریت، رمز پنل را وارد کنید.' : '');
   const owned = projects.filter(canManage);
   if (!owned.length) {
@@ -288,7 +292,7 @@ async function render() {
   }
   $('search-box').hidden = Boolean(id);
   $('back').href = projectUrl();
-  $('new-project').hidden = !member;
+  $('new-project').hidden = !member || recoveringAdmin;
   $('sign-in').hidden = manage || !githubEnabled || Boolean(user);
   $('account-name').textContent = user ? name() : '';
   $('sign-out').hidden = !client || !user;
@@ -302,7 +306,7 @@ async function render() {
   active = projects.find((project) => project.id === id);
   $('board').hidden = Boolean(active);
   $('detail').hidden = !active;
-  if (manage && member) renderManage(projects);
+  if (manage && member) renderManage(recoveringAdmin ? [] : projects);
   if (!active) {
     if (id) setMessage('alert', 'این پروژه پیدا نشد.');
     $('search').oninput = () => renderBoard(projects);
@@ -448,7 +452,7 @@ $('admin-login').addEventListener('submit', async (event) => {
   event.submitter.disabled = true;
   try {
     const { data, error } = await client.auth.signInWithPassword({
-      email: 'ai-projects-admin@emofidacademy.ir', password,
+      email: adminEmail, password,
     });
     if (error || !data.user) throw error || new Error('Missing user');
     const result = await client.from('ai_members').select('role').eq('user_id', data.user.id).maybeSingle();
@@ -459,6 +463,37 @@ $('admin-login').addEventListener('submit', async (event) => {
     await start();
   } catch {
     setMessage('manage-note', 'ورود انجام نشد. رمز مدیریت را بررسی کنید.');
+  } finally {
+    event.submitter.disabled = false;
+  }
+});
+
+$('recover-admin').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const { error } = await client.auth.resetPasswordForEmail(adminEmail, { redirectTo: projectUrl() });
+    setMessage('manage-note', error ? 'ارسال ایمیل انجام نشد. کمی بعد دوباره تلاش کنید.' : 'لینک تغییر رمز به ایمیل مدیر ارسال شد. لینک را در همین مرورگر باز کنید.');
+  } catch {
+    setMessage('manage-note', 'ارتباط با سامانه برقرار نشد.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('new-admin-password').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const field = $('replacement-password');
+  event.submitter.disabled = true;
+  try {
+    const { error } = await client.auth.updateUser({ password: field.value });
+    if (error) throw error;
+    field.value = '';
+    recoveringAdmin = false;
+    await render();
+    setMessage('manage-note', 'رمز جدید ذخیره شد.');
+  } catch {
+    setMessage('manage-note', 'رمز ذخیره نشد. یک رمز تازه امتحان کنید.');
   } finally {
     event.submitter.disabled = false;
   }
@@ -479,6 +514,12 @@ async function start() {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm');
     client = createClient(configuration.url, configuration.publishableKey, {
       auth: { flowType: 'pkce', storageKey: 'mofid-ai-projects-auth' },
+    });
+    client.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' && session?.user?.email?.toLowerCase() === adminEmail) {
+        recoveringAdmin = true;
+        history.replaceState(null, '', projectUrl(null, true));
+      }
     });
     const [session, settings] = await Promise.all([
       client.auth.getSession(),

@@ -8,8 +8,8 @@
   <title>پروژه‌های هوش مصنوعی | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
   <link rel="preload" href="./studio.webp?v=mofid-market" as="image">
-  <link rel="stylesheet" href="./styles.css?v=admin-password">
-  <script type="module" src="./app.js?v=admin-password"></script>
+  <link rel="stylesheet" href="./styles.css?v=admin-recovery">
+  <script type="module" src="./app.js?v=admin-recovery"></script>
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -88,6 +88,12 @@
       <label for="admin-password">رمز مدیریت</label>
       <input id="admin-password" type="password" autocomplete="current-password" required>
       <div class="actions"><button type="submit" class="button primary">ورود به پنل</button></div>
+    </form>
+    <button id="recover-admin" type="button" class="button secondary" hidden>بازنشانی رمز مدیر</button>
+    <form id="new-admin-password" hidden>
+      <label for="replacement-password">رمز جدید</label>
+      <input id="replacement-password" type="password" autocomplete="new-password" minlength="8" required>
+      <div class="actions"><button type="submit" class="button primary">ذخیرهٔ رمز جدید</button></div>
     </form>
     <p id="manage-note" class="notice" role="status" hidden></p>
     <div id="managed-projects" class="managed-projects"></div>
