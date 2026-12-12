@@ -140,9 +140,8 @@ function canManage(project) {
 }
 
 function renderManage(projects) {
-  $('manage-sign-in').hidden = !githubEnabled || Boolean(user);
-  setMessage('manage-note', !user ? (githubEnabled ? '' : 'ورود با گیت‌هاب هنوز فعال نشده است.') :
-    !member ? 'دسترسی ثبت پروژه برای حساب شما فعال نشده است.' : '');
+  $('admin-login').hidden = !client || member;
+  setMessage('manage-note', !member && user ? 'برای مدیریت، رمز پنل را وارد کنید.' : '');
   const owned = projects.filter(canManage);
   if (!owned.length) {
     $('managed-projects').replaceChildren();
@@ -441,7 +440,29 @@ async function signIn() {
 }
 
 $('sign-in').addEventListener('click', signIn);
-$('manage-sign-in').addEventListener('click', signIn);
+$('admin-login').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const field = $('admin-password');
+  const password = field.value;
+  field.value = '';
+  event.submitter.disabled = true;
+  try {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: 'ai-projects-admin@emofidacademy.ir', password,
+    });
+    if (error || !data.user) throw error || new Error('Missing user');
+    const result = await client.from('ai_members').select('role').eq('user_id', data.user.id).maybeSingle();
+    if (result.error || result.data?.role !== 'admin') {
+      await client.auth.signOut({ scope: 'local' });
+      throw result.error || new Error('Admin role required');
+    }
+    await start();
+  } catch {
+    setMessage('manage-note', 'ورود انجام نشد. رمز مدیریت را بررسی کنید.');
+  } finally {
+    event.submitter.disabled = false;
+  }
+});
 
 $('sign-out').addEventListener('click', async () => {
   try {

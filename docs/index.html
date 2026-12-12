@@ -8,8 +8,8 @@
   <title>پروژه‌های هوش مصنوعی | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
   <link rel="preload" href="./studio.webp?v=mofid-market" as="image">
-  <link rel="stylesheet" href="./styles.css?v=manage-drawer">
-  <script type="module" src="./app.js?v=manage-drawer"></script>
+  <link rel="stylesheet" href="./styles.css?v=admin-password">
+  <script type="module" src="./app.js?v=admin-password"></script>
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -84,7 +84,11 @@
       </a>
     </div>
     <button id="new-project" class="button primary" hidden>＋ ثبت پروژه</button>
-    <button id="manage-sign-in" class="button primary" hidden>ورود با گیت‌هاب</button>
+    <form id="admin-login" hidden>
+      <label for="admin-password">رمز مدیریت</label>
+      <input id="admin-password" type="password" autocomplete="current-password" required>
+      <div class="actions"><button type="submit" class="button primary">ورود به پنل</button></div>
+    </form>
     <p id="manage-note" class="notice" role="status" hidden></p>
     <div id="managed-projects" class="managed-projects"></div>
   </aside>
