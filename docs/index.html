@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#edf3ff">
   <title>AI Projects | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=project-links">
-  <script type="module" src="./app.js?v=project-links"></script>
+  <link rel="stylesheet" href="./styles.css?v=project-logos">
+  <script type="module" src="./app.js?v=project-logos"></script>
   <link rel="stylesheet" href="./home.css?v=detail-glow">
   <script type="module" src="./home.js?v=detail-glow"></script>
 </head>
@@ -90,20 +90,19 @@
       <div class="card-top"><span class="project-icon" aria-hidden="true"></span><span class="date muted"></span></div>
       <h3><a class="card-link"></a></h3>
       <p class="description"></p>
-      <div class="card-bottom"><a class="external">باز کردن لینک</a></div>
+      <div class="card-bottom">
+        <div class="glass-actions" role="group" aria-label="لینک‌های پروژه">
+          <a class="external">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6-9 9m9-1v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+            باز کردن لینک
+          </a>
+          <a class="feedback-link">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M10 10h5m-5 3h4"/></svg>
+            صفحهٔ نظرسنجی
+          </a>
+        </div>
+      </div>
     </article>
-  </template>
-  <template id="project-feedback-actions">
-    <div class="glass-actions" role="group" aria-label="لینک‌های پروژه">
-      <a class="external">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6-9 9m9-1v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
-        باز کردن لینک
-      </a>
-      <a class="feedback-link">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M10 10h5m-5 3h4"/></svg>
-        صفحهٔ نظرسنجی
-      </a>
-    </div>
   </template>
 </body>
 </html>

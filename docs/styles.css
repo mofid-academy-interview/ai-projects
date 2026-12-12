@@ -137,6 +137,8 @@ form .actions{margin-block:10px}
 .metric{min-height:65px;gap:5px}
 .metric strong{font-size:1.55rem}
 .project-icon{width:33px;height:33px}
+.project-logo{width:36px;height:36px;flex:none;background:#eef7ff;border-color:#dbe9f5}
+.project-logo img{display:block;width:100%;height:100%;object-fit:contain}
 .section-top{margin-block:15px 8px}
 #liquid-nav:empty{display:none}
 #liquid-nav .nimbus-nav{font-family:"Pinar VF",sans-serif;transform:scale(.88);transform-origin:center}

@@ -10,7 +10,10 @@ const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
 const readFields = 'id,title,description,url,author_id,author_name,created_at';
-const processManagementProjectId = '7cf93482-53c2-48b5-aced-5fb29a8119c8';
+const projectLogos = new Map([
+  ['7cf93482-53c2-48b5-aced-5fb29a8119c8', 'ai-workflow.webp'],
+  ['56471809-ecf7-463c-8b34-ae5be4498720', 'ai-service-center.webp'],
+]);
 const feedbackSectionId = 'project-feedback';
 const lists = { ai_projects: [], ai_updates: [], ai_comments: [] };
 const demoUser = { id: 'demo', user_metadata: { user_name: 'عضو نمونه' } };
@@ -193,16 +196,24 @@ function renderBoard(projects) {
     const title = card.querySelector('.card-link');
     title.textContent = project.title;
     title.href = projectUrl(project.id);
-    card.querySelector('.project-icon').textContent = project.title.trim().charAt(0);
+    const icon = card.querySelector('.project-icon');
+    const logo = projectLogos.get(project.id);
+    if (logo) {
+      const image = make('img');
+      image.src = new URL('assets/' + logo, siteUrl).href;
+      image.alt = '';
+      image.width = 128;
+      image.height = 128;
+      icon.classList.add('project-logo');
+      icon.append(image);
+    } else {
+      icon.textContent = project.title.trim().charAt(0);
+    }
     card.querySelector('.description').textContent = project.description;
     card.querySelector('.date').textContent = formatDate.format(new Date(project.created_at));
-    if (project.id === processManagementProjectId) {
-      const actions = $('project-feedback-actions').content.cloneNode(true);
-      const feedbackUrl = new URL(title.href);
-      feedbackUrl.hash = feedbackSectionId;
-      actions.querySelector('.feedback-link').href = feedbackUrl.href;
-      card.querySelector('.card-bottom').replaceChildren(actions);
-    }
+    const feedbackUrl = new URL(title.href);
+    feedbackUrl.hash = feedbackSectionId;
+    card.querySelector('.feedback-link').href = feedbackUrl.href;
     externalLink(card.querySelector('.external'), project.url);
     return card;
   });
