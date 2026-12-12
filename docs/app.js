@@ -1,0 +1,509 @@
+import { configuration } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+const connected = Boolean(configuration.url && configuration.publishableKey);
+const demo = !connected;
+const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
+const number = new Intl.NumberFormat('fa-IR');
+const readFields = 'id,title,description,url,author_id,author_name,created_at';
+const lists = { ai_projects: [], ai_updates: [], ai_comments: [] };
+const demoUser = { id: 'demo', user_metadata: { user_name: 'عضو نمونه' } };
+let client;
+let githubEnabled = false;
+let user;
+let member = false;
+let admin = false;
+let active;
+let editorProject;
+let mode;
+let parent;
+let routeVersion = 0;
+
+function make(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+
+function setMessage(id, message) {
+  $(id).textContent = message;
+  $(id).hidden = !message;
+}
+
+function showEmpty(container, label) {
+  container.replaceChildren(make('p', label, 'empty'));
+}
+
+function safeLink(value) {
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function externalLink(node, value) {
+  const href = safeLink(value);
+  node.hidden = !href;
+  if (!href) return;
+  node.href = href;
+  node.target = '_blank';
+  node.rel = 'noopener noreferrer';
+}
+
+function projectUrl(id, showManage = false) {
+  const url = new URL('./', location.href);
+  if (id) url.searchParams.set('project', id);
+  if (showManage) url.searchParams.set('view', 'manage');
+  return url.href;
+}
+
+function name() {
+  return String(user?.user_metadata?.user_name || user?.user_metadata?.name || 'کاربر').slice(0, 100);
+}
+
+function seedDemo() {
+  const recent = (days) => new Date(Date.now() - days * 86400000).toISOString();
+  lists.ai_projects = [
+    ['sample-rag', 'دستیار پرسش و پاسخ اسناد', 'جست‌وجو و پاسخ‌گویی فارسی بر اساس اسناد یک مجموعه.', 'سارا احمدی', 'https://github.com/topics/retrieval-augmented-generation'],
+    ['sample-text', 'تحلیل بازخورد فارسی', 'دسته‌بندی نظرهای فارسی با مدل پردازش زبان طبیعی.', 'علی رضایی', 'https://github.com/topics/persian-nlp'],
+    ['sample-vision', 'تشخیص تصویر با مدل سبک', 'آزمایش یک مدل سبک برای طبقه‌بندی تصاویر.', 'مریم کریمی', 'https://github.com/topics/image-classification'],
+  ].map(([id, title, description, author_name, url], index) => ({
+    id, title, description, author_name, url, author_id: demoUser.id, created_at: recent(index + 1),
+  }));
+  lists.ai_updates = [{
+    id: 'sample-update', project_id: 'sample-rag', title: 'نسخهٔ آزمایشی آماده شد',
+    body: 'جست‌وجوی اسناد فارسی اضافه شد و مرحلهٔ بعد ارزیابی کیفیت پاسخ‌هاست.',
+    author_name: 'سارا احمدی', created_at: recent(16), version: 'v1.0.0',
+  }];
+  lists.ai_comments = [{
+    id: 'sample-comment', project_id: 'sample-rag', body: 'می‌شود چند سؤال نمونه و جوابشان را به گزارش اضافه کنید؟',
+    author_name: 'نیما', created_at: recent(1),
+  }];
+  reloadDemo();
+}
+
+function reloadDemo() {
+  try {
+    Object.assign(lists, JSON.parse(localStorage.getItem('mofid-ai-projects-demo') || '{}'));
+  } catch {
+    // The preview still works without browser storage.
+  }
+}
+
+async function read(table, fields, projectId) {
+  if (!client) {
+    return lists[table].filter((item) => !projectId || item.project_id === projectId);
+  }
+  let query = client.from(table).select(fields).order('created_at', { ascending: table === 'ai_comments' });
+  if (projectId) query = query.eq('project_id', projectId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+
+function publishDemo(table, entry) {
+  reloadDemo();
+  if (table === 'ai_updates') {
+    const project = lists.ai_projects.find((item) => item.id === entry.project_id);
+    if (!project || !canManage(project)) throw new Error('Permission denied');
+    const duplicate = lists.ai_updates.some((item) => item.project_id === project.id && item.version?.toLowerCase() === entry.version.toLowerCase());
+    if (duplicate) throw new Error('ai_version_duplicate');
+  }
+
+  const id = crypto.randomUUID();
+  const item = { ...entry, id, author_id: user.id, author_name: name(), created_at: new Date().toISOString() };
+  if (table === 'ai_comments') lists[table].push(item);
+  else lists[table].unshift(item);
+  try {
+    localStorage.setItem('mofid-ai-projects-demo', JSON.stringify(lists));
+  } catch {
+    // Keep the current in-memory preview available.
+  }
+  return id;
+}
+
+async function publish(table, entry) {
+  if (demo) {
+    if (!navigator.locks) return publishDemo(table, entry);
+    return navigator.locks.request('mofid-ai-projects-demo', () => publishDemo(table, entry));
+  }
+  const { data, error } = await client.from(table).insert(entry).select('id').single();
+  if (error) throw error;
+  return data.id;
+}
+
+function canManage(project) {
+  return member && (admin || project.author_id === user?.id);
+}
+
+function renderManage(projects) {
+  $('manage-sign-in').hidden = !githubEnabled || Boolean(user);
+  setMessage('manage-note', !user ? (githubEnabled ? '' : 'ورود با گیت‌هاب هنوز فعال نشده است.') :
+    !member ? 'دسترسی ثبت پروژه برای حساب شما فعال نشده است.' : '');
+  const owned = projects.filter(canManage);
+  if (!owned.length) {
+    $('managed-projects').replaceChildren();
+    if (member) showEmpty($('managed-projects'), 'هنوز پروژه‌ای در پنل شما ثبت نشده است.');
+    return;
+  }
+  $('managed-projects').replaceChildren(...owned.map((project) => {
+    const row = make('article', '', 'managed-row');
+    const link = make('a', project.title);
+    link.href = projectUrl(project.id);
+    const button = make('button', 'ثبت نسخه', 'button secondary');
+    button.addEventListener('click', () => openEditor('update', project));
+    row.append(link, button);
+    return row;
+  }));
+}
+
+async function total(table) {
+  if (demo) return lists[table].length;
+  const { count, error } = await client.from(table).select('id', { count: 'exact', head: true });
+  if (error) throw error;
+  return count;
+}
+
+function normalize(text) {
+  return String(text).normalize('NFKC').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200c/g, ' ');
+}
+
+function renderBoard(projects) {
+  const query = normalize($('search').value.trim());
+  const found = projects.filter((project) => normalize([project.title, project.description, project.author_name].join(' ')).includes(query));
+  $('count').textContent = number.format(found.length);
+  if (!found.length) {
+    showEmpty($('projects'), query ? 'پروژه‌ای پیدا نشد.' : 'هنوز پروژه‌ای ثبت نشده است.');
+    return;
+  }
+  const rows = found.map((project) => {
+    const card = $('project-card').content.cloneNode(true);
+    const title = card.querySelector('.card-link');
+    title.textContent = project.title;
+    title.href = projectUrl(project.id);
+    card.querySelector('.project-icon').textContent = project.title.trim().charAt(0);
+    card.querySelector('.description').textContent = project.description;
+    card.querySelector('.author').textContent = project.author_name;
+    card.querySelector('.date').textContent = formatDate.format(new Date(project.created_at));
+    externalLink(card.querySelector('.external'), project.url);
+    return card;
+  });
+  $('projects').replaceChildren(...rows);
+}
+
+function resetReply() {
+  parent = null;
+  $('comment-label').textContent = 'نظر شما';
+  $('cancel-reply').hidden = true;
+}
+
+function renderDetail(project, updates, comments) {
+  const heading = make('h1', project.title);
+  const description = make('p', project.description, 'description');
+  const author = make('p', project.author_name, 'muted');
+  const actions = make('div', '', 'actions');
+  const source = make('a', 'باز کردن لینک پروژه ↗', 'button primary');
+  externalLink(source, project.url);
+  const share = make('button', 'کپی لینک صفحه', 'button secondary');
+  share.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(projectUrl(project.id));
+      share.textContent = 'کپی شد';
+    } catch {
+      setMessage('alert', 'لینک صفحه را از نوار آدرس کپی کنید.');
+    }
+  });
+  actions.append(source, share);
+  $('project-header').replaceChildren(heading, description, author, actions);
+  $('new-update').hidden = !canManage(project);
+  $('comment-form').hidden = !user;
+  $('comment-guest').hidden = Boolean(user) || !client;
+  $('comment-guest').textContent = githubEnabled ? 'برای ثبت نظر یا پاسخ، وارد شوید.' : 'ثبت نظر پس از فعال شدن ورود با گیت‌هاب در دسترس است.';
+
+  if (!updates.length) showEmpty($('updates'), 'هنوز گزارشی ثبت نشده است.');
+  else $('updates').replaceChildren(...updates.map((update) => {
+    const row = make('article', '', 'entry');
+    const title = make('h3', update.title);
+    if (update.version) {
+      const badge = make('bdi', update.version, 'version');
+      badge.dir = 'ltr';
+      title.append(badge);
+    }
+    row.append(make('time', formatDate.format(new Date(update.created_at)), 'date muted'), title, make('p', update.body));
+    if (update.url) {
+      const link = make('a', 'لینک گزارش ↗', 'external');
+      externalLink(link, update.url);
+      row.append(link);
+    }
+    return row;
+  }));
+
+  const allComments = new Map(comments.map((comment) => [comment.id, comment]));
+  if (!comments.length) showEmpty($('comments'), 'هنوز نظری ثبت نشده است.');
+  else $('comments').replaceChildren(...comments.map((comment) => {
+    const row = make('article', '', 'entry');
+    row.id = 'comment-' + comment.id;
+    const meta = make('div', '', 'comment-meta');
+    meta.append(make('strong', comment.author_name), make('time', formatDate.format(new Date(comment.created_at)), 'date muted'));
+    row.append(meta);
+    const replied = allComments.get(comment.parent_id);
+    if (replied) {
+      const target = make('a', 'در پاسخ به ' + replied.author_name, 'reply-to');
+      target.href = '#comment-' + replied.id;
+      row.append(target);
+    }
+    row.append(make('p', comment.body));
+    if (user) {
+      const reply = make('button', 'پاسخ', 'reply-link');
+      reply.addEventListener('click', () => {
+        parent = comment.id;
+        $('comment-label').textContent = 'پاسخ به ' + comment.author_name;
+        $('cancel-reply').hidden = false;
+        $('comment-body').focus();
+      });
+      row.append(reply);
+    }
+    return row;
+  }));
+}
+
+async function render() {
+  const version = ++routeVersion;
+  setMessage('alert', '');
+  if (demo) reloadDemo();
+  const params = new URL(location.href).searchParams;
+  const manage = params.get('view') === 'manage';
+  const id = params.get('project');
+  const drawer = $('manage');
+  const wasOpen = !drawer.hidden;
+  const toggle = $('nav-manage');
+  drawer.hidden = !manage;
+  toggle.href = projectUrl(id, !manage);
+  toggle.setAttribute('aria-expanded', String(manage));
+  $('close-manage').href = projectUrl(id);
+  if (wasOpen !== manage) {
+    (manage ? $('manage-title') : toggle).focus({ preventScroll: true });
+  }
+  $('search-box').hidden = Boolean(id);
+  $('back').href = projectUrl();
+  $('new-project').hidden = !member;
+  $('sign-in').hidden = manage || !githubEnabled || Boolean(user);
+  $('account-name').textContent = user ? name() : '';
+  $('sign-out').hidden = !client || !user;
+  if (manage && !member) renderManage([]);
+  if (id !== active?.id) {
+    resetReply();
+    $('comment-body').value = '';
+  }
+  const projects = await read('ai_projects', readFields);
+  if (version !== routeVersion) return;
+  active = projects.find((project) => project.id === id);
+  $('board').hidden = Boolean(active);
+  $('detail').hidden = !active;
+  if (manage && member) renderManage(projects);
+  if (!active) {
+    if (id) setMessage('alert', 'این پروژه پیدا نشد.');
+    $('search').oninput = () => renderBoard(projects);
+    renderBoard(projects);
+    const counts = await Promise.all(['ai_projects', 'ai_updates', 'ai_comments'].map(total));
+    if (version !== routeVersion) return;
+    ['total-projects', 'total-updates', 'total-comments'].forEach((key, index) => {
+      $(key).textContent = number.format(counts[index]);
+    });
+    document.title = manage ? 'پنل مدیریت | آکادمی مفید' : 'پروژه‌های هوش مصنوعی | آکادمی مفید';
+    return;
+  }
+  const project = active;
+  const [updates, comments] = await Promise.all([
+    read('ai_updates', 'id,project_id,title,body,url,created_at,version', id),
+    read('ai_comments', 'id,project_id,parent_id,body,author_name,created_at', id),
+  ]);
+  if (version !== routeVersion) return;
+  document.title = (manage ? 'پنل مدیریت' : project.title) + ' | آکادمی مفید';
+  renderDetail(project, updates, comments);
+}
+
+function showFailure() {
+  setMessage('alert', 'ارتباط برقرار نشد. لطفاً دوباره تلاش کنید.');
+}
+
+function navigateDrawer(event) {
+  if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  history.pushState(null, '', event.currentTarget.href);
+  render().catch(showFailure);
+}
+
+$('nav-manage').addEventListener('click', navigateDrawer);
+$('close-manage').addEventListener('click', navigateDrawer);
+addEventListener('popstate', () => {
+  const shouldOpen = new URLSearchParams(location.search).get('view') === 'manage';
+  const isOpen = !$('manage').hidden;
+  if (shouldOpen !== isOpen) render().catch(showFailure);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('manage').hidden && !$('editor').open) {
+    event.preventDefault();
+    $('close-manage').click();
+  }
+});
+
+function openEditor(kind, project) {
+  if (kind === 'update' && (!project || !canManage(project))) return;
+  mode = kind;
+  editorProject = project;
+  $('editor-form').reset();
+  setMessage('editor-error', '');
+  $('editor-title').textContent = kind === 'project' ? 'ثبت پروژه' : 'ثبت نسخه';
+  $('body-label').textContent = kind === 'project' ? 'توضیح پروژه' : 'تغییرات نسخه';
+  $('url-label').textContent = kind === 'project' ? 'لینک پروژه' : 'لینک نسخه (اختیاری)';
+  $('version-field').hidden = kind === 'project';
+  $('entry-version').required = kind === 'update';
+  $('entry-url').required = kind === 'project';
+  $('editor').showModal();
+}
+
+$('new-project').addEventListener('click', () => openEditor('project'));
+$('new-update').addEventListener('click', () => openEditor('update', active));
+$('close-editor').addEventListener('click', () => $('editor').close());
+$('cancel-reply').addEventListener('click', resetReply);
+$('project-header').setAttribute('aria-live', 'polite');
+
+$('editor-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const submit = event.submitter;
+  const values = new FormData(event.currentTarget);
+  const title = values.get('title').trim();
+  const body = values.get('body').trim();
+  const release = values.get('version').trim();
+  const rawUrl = values.get('url').trim();
+  const url = safeLink(rawUrl) || null;
+  if (!title || !body || (mode === 'project' && !url) || (mode === 'update' && !release) || (rawUrl && !url)) {
+    setMessage('editor-error', 'عنوان، توضیح و لینک را بررسی کنید.');
+    return;
+  }
+  submit.disabled = true;
+  try {
+    if (mode === 'project') {
+      const id = await publish('ai_projects', { title, description: body, url });
+      location.assign(projectUrl(id));
+    } else {
+      await publish('ai_updates', { title, body, url, version: release, project_id: editorProject.id });
+      $('editor').close();
+      await render();
+    }
+  } catch (error) {
+    if (!$('editor').open) showFailure();
+    else if (error.message === 'ai_version_duplicate' || error.code === '23505') setMessage('editor-error', 'این شمارهٔ نسخه قبلاً ثبت شده است.');
+    else setMessage('editor-error', 'انتشار انجام نشد. دوباره تلاش کنید.');
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$('comment-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const field = $('comment-body');
+  const body = field.value.trim();
+  if (!body) return;
+  event.submitter.disabled = true;
+  field.disabled = true;
+  try {
+    await publish('ai_comments', { project_id: active.id, parent_id: parent, body });
+    field.value = '';
+    resetReply();
+    await render();
+  } catch {
+    showFailure();
+  } finally {
+    event.submitter.disabled = false;
+    field.disabled = false;
+  }
+});
+
+async function signIn() {
+  if (!client) return;
+  const destination = location.search;
+  try {
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: 'github', options: { redirectTo: projectUrl(), skipBrowserRedirect: true },
+    });
+    if (error || !data.url) throw error || new Error('Missing sign-in URL');
+    if (destination) sessionStorage.setItem('mofid-ai-project-after-login', destination);
+    else sessionStorage.removeItem('mofid-ai-project-after-login');
+    location.assign(data.url);
+  } catch {
+    setMessage($('manage').hidden ? 'alert' : 'manage-note', 'ورود با گیت‌هاب انجام نشد.');
+  }
+}
+
+$('sign-in').addEventListener('click', signIn);
+$('manage-sign-in').addEventListener('click', signIn);
+
+$('sign-out').addEventListener('click', async () => {
+  try {
+    const { error } = await client.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    location.replace(projectUrl(active?.id));
+  } catch {
+    showFailure();
+  }
+});
+
+async function start() {
+  if (connected) {
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm');
+    client = createClient(configuration.url, configuration.publishableKey, {
+      auth: { flowType: 'pkce', storageKey: 'mofid-ai-projects-auth' },
+    });
+    const [session, settings] = await Promise.all([
+      client.auth.getSession(),
+      fetch(configuration.url + '/auth/v1/settings', { headers: { apikey: configuration.publishableKey } })
+        .then((response) => response.ok ? response.json() : null)
+        .catch(() => null),
+    ]);
+    githubEnabled = settings?.external?.github === true;
+    const { data, error } = session;
+    if (error) throw error;
+    user = data.session?.user;
+    if (user) {
+      const result = await client.from('ai_members').select('role').eq('user_id', user.id).maybeSingle();
+      if (result.error) throw result.error;
+      member = Boolean(result.data);
+      admin = result.data?.role === 'admin';
+      const destination = sessionStorage.getItem('mofid-ai-project-after-login');
+      if (destination) {
+        sessionStorage.removeItem('mofid-ai-project-after-login');
+        const url = destination.startsWith('?') ? destination : destination === 'manage' ? '?view=manage' : projectUrl(destination);
+        history.replaceState(null, '', url);
+      }
+    }
+  } else {
+    seedDemo();
+    user = demoUser;
+    member = true;
+    admin = true;
+    setMessage('mode', 'نسخهٔ آزمایشی · تغییرات فقط در همین مرورگر ذخیره می‌شوند.');
+  }
+  await render();
+}
+
+const theme = $('theme');
+function applyTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  theme.setAttribute('aria-pressed', String(dark));
+}
+applyTheme(localStorage.getItem('mofid-ai-theme') === 'dark');
+theme.addEventListener('click', () => {
+  const dark = theme.getAttribute('aria-pressed') !== 'true';
+  applyTheme(dark);
+  localStorage.setItem('mofid-ai-theme', dark ? 'dark' : 'light');
+});
+if (demo) addEventListener('storage', (event) => {
+  if (event.key === 'mofid-ai-projects-demo') render().catch(showFailure);
+});
+
+start().catch(showFailure);

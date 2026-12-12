@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="strict-origin">
+  <meta name="theme-color" content="#132e2c">
+  <title>پروژه‌های هوش مصنوعی | آکادمی مفید</title>
+  <link rel="icon" href="./assets/mofid-academy-logo.webp">
+  <link rel="preload" href="./studio.webp?v=mofid-market" as="image">
+  <link rel="stylesheet" href="./styles.css?v=manage-drawer">
+  <script type="module" src="./app.js?v=manage-drawer"></script>
+</head>
+<body>
+  <a class="skip" href="#main">رفتن به محتوا</a>
+  <header class="wrap header glass">
+    <a class="identity" href="./" aria-label="آکادمی مفید">
+      <img src="./assets/mofid-academy-logo.webp" alt="" width="42" height="42">
+      <strong>آکادمی مفید</strong>
+    </a>
+    <label class="search" id="search-box">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <input id="search" type="search" placeholder="جست‌وجوی پروژه" aria-label="جست‌وجوی پروژه">
+    </label>
+    <div class="account">
+      <button class="button secondary" id="sign-in" hidden>ورود با گیت‌هاب</button>
+      <span id="account-name" dir="auto"></span>
+      <button class="button secondary" id="sign-out" hidden>خروج</button>
+      <button class="icon-button" id="theme" type="button" aria-label="تغییر حالت نمایش" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14a8.3 8.3 0 0 1-10.7-10.5A8.6 8.6 0 1 0 20.5 14Z"/></svg>
+      </button>
+      <nav aria-label="مدیریت پروژه‌ها">
+        <a id="nav-manage" class="corner-link" href="?view=manage" aria-label="پنل مدیریت" title="پنل مدیریت" aria-controls="manage" aria-expanded="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18m-11 0v3h4v-3"/></svg>
+          <span>پنل مدیریت</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap stage glass">
+    <p id="mode" class="notice" hidden></p>
+    <p id="alert" class="notice error" role="alert" hidden></p>
+    <section id="board">
+      <div class="hero">
+        <h1>پروژه‌های هوش مصنوعی</h1>
+      </div>
+      <div class="overview" aria-label="نمای کلی">
+        <div class="metric accent"><span>پروژه‌ها</span><strong id="total-projects">۰</strong></div>
+        <div class="metric"><span>نسخه‌های منتشرشده</span><strong id="total-updates">۰</strong></div>
+        <div class="metric"><span>نظرها و پاسخ‌ها</span><strong id="total-comments">۰</strong></div>
+      </div>
+      <div class="section-top"><h2>همهٔ پروژه‌ها <span id="count" class="count"></span></h2></div>
+      <div id="projects" class="projects"></div>
+    </section>
+    <section id="detail" hidden>
+      <a id="back" class="back" href="./">بازگشت به پروژه‌ها</a>
+      <div id="project-header" class="panel project-header"></div>
+      <div class="columns">
+        <section class="panel">
+          <div class="section-top compact"><h2>نسخه‌ها و گزارش‌ها</h2><button id="new-update" class="button secondary" hidden>ثبت نسخه</button></div>
+          <div id="updates"></div>
+        </section>
+        <section class="panel">
+          <div class="section-top compact"><h2>نظرها</h2></div>
+          <form id="comment-form" hidden>
+            <label id="comment-label" for="comment-body">نظر شما</label>
+            <textarea id="comment-body" rows="3" maxlength="2000" required></textarea>
+            <div class="actions">
+              <button class="button primary">ارسال نظر</button>
+              <button type="button" class="button secondary" id="cancel-reply" hidden>لغو پاسخ</button>
+            </div>
+          </form>
+          <p id="comment-guest" class="muted" hidden>برای ثبت نظر یا پاسخ، وارد شوید.</p>
+          <div id="comments"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <aside id="manage" class="manage-drawer glass" aria-labelledby="manage-title" hidden>
+    <div class="manage-header">
+      <h2 id="manage-title" tabindex="-1">پنل مدیریت</h2>
+      <a id="close-manage" class="icon-button" href="./" aria-label="بستن پنل مدیریت" title="بستن پنل مدیریت">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </a>
+    </div>
+    <button id="new-project" class="button primary" hidden>＋ ثبت پروژه</button>
+    <button id="manage-sign-in" class="button primary" hidden>ورود با گیت‌هاب</button>
+    <p id="manage-note" class="notice" role="status" hidden></p>
+    <div id="managed-projects" class="managed-projects"></div>
+  </aside>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <h2 id="editor-title"></h2>
+      <label for="entry-title">عنوان</label>
+      <input id="entry-title" name="title" maxlength="120" required>
+      <div id="version-field" hidden>
+        <label for="entry-version">شمارهٔ نسخه</label>
+        <input id="entry-version" name="version" maxlength="40" dir="ltr" placeholder="v1.1.0">
+      </div>
+      <label for="entry-body" id="body-label">توضیح</label>
+      <textarea id="entry-body" name="body" rows="4" maxlength="3000" required></textarea>
+      <label for="entry-url" id="url-label">لینک پروژه</label>
+      <input id="entry-url" name="url" type="url" maxlength="1000" dir="ltr" placeholder="https://">
+      <p id="editor-error" role="alert" class="error" hidden></p>
+      <div class="actions"><button class="button primary">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
+    </form>
+  </dialog>
+  <template id="project-card">
+    <article class="card">
+      <div class="card-top"><span class="project-icon" aria-hidden="true"></span><span class="date muted"></span></div>
+      <h3><a class="card-link"></a></h3>
+      <p class="description"></p>
+      <div class="card-bottom"><span class="author"></span><a class="external">باز کردن لینک</a></div>
+    </article>
+  </template>
+</body>
+</html>
