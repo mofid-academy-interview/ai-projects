@@ -6,15 +6,9 @@ import { SplineScene } from './splite'
 
 export function SplineSceneBasic() {
   return (
-    <Card className="ai-hero relative overflow-hidden">
+    <Card className="ai-hero-scene relative overflow-hidden">
       <Spotlight />
-      <div className="ai-hero-copy">
-        <h1>پروژه‌های هوش مصنوعی</h1>
-        <a className="button secondary" href="#project-list">مشاهدهٔ پروژه‌ها</a>
-      </div>
-      <div className="ai-hero-scene">
-        <SplineScene scene="https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode" className="ai-canvas" />
-      </div>
+      <SplineScene scene="https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode" className="ai-canvas" />
     </Card>
   )
 }

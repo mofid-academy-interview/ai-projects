@@ -7,11 +7,11 @@
   <meta name="theme-color" content="#09090b">
   <title>پروژه‌های هوش مصنوعی | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=spline-page">
-  <script type="module" src="./app.js?v=spline-page"></script>
+  <link rel="stylesheet" href="./styles.css?v=robot-form">
+  <script type="module" src="./app.js?v=robot-form"></script>
   <script type="importmap">{"imports":{"react":"https://esm.sh/react@19.2.3","react/jsx-runtime":"https://esm.sh/react@19.2.3/jsx-runtime","react-dom/client":"https://esm.sh/react-dom@19.2.3/client?external=react","@splinetool/react-spline":"https://esm.sh/@splinetool/react-spline@4.1.0?external=react,react-dom","framer-motion":"https://esm.sh/framer-motion@12.23.26?external=react,react-dom","react-dom":"https://esm.sh/react-dom@19.2.3?external=react"}}</script>
-  <link rel="stylesheet" href="./home.css?v=spline-page">
-  <script type="module" src="./home.js?v=spline-page"></script>
+  <link rel="stylesheet" href="./home.css?v=robot-form">
+  <script type="module" src="./home.js?v=robot-form"></script>
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -44,8 +44,11 @@
     <p id="mode" class="notice" hidden></p>
     <p id="alert" class="notice error" role="alert" hidden></p>
     <section id="board">
-      <div id="interactive-hero" class="hero">
-        <h1>پروژه‌های هوش مصنوعی</h1>
+      <div class="ai-hero robot-form">
+        <div id="interactive-hero" class="robot-side"></div>
+        <div id="manage-slot" class="form-side">
+          <h1>پروژه‌های هوش مصنوعی</h1>
+        </div>
       </div>
       <div class="overview" aria-label="نمای کلی">
         <div class="metric accent"><span>پروژه‌ها</span><strong id="total-projects">۰</strong></div>
@@ -79,6 +82,7 @@
       </div>
     </section>
   </main>
+  <div id="manage-anchor"></div>
   <aside id="manage" class="manage-drawer glass" aria-labelledby="manage-title" hidden>
     <div class="manage-header">
       <h2 id="manage-title" tabindex="-1">پنل مدیریت</h2>

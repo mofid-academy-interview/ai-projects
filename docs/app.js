@@ -278,22 +278,27 @@ async function render() {
   setMessage('alert', '');
   if (demo) reloadDemo();
   const params = new URL(location.href).searchParams;
-  const manage = params.get('view') === 'manage';
   const id = params.get('project');
+  const manage = params.get('view') === 'manage' || (!id && !params.has('view'));
   const drawer = $('manage');
   const wasOpen = !drawer.hidden;
+  const target = id ? $('manage-anchor') : $('manage-slot');
+  if (drawer.parentElement !== target) target.append(drawer);
+  drawer.classList.toggle('inline-manage', !id);
   const toggle = $('nav-manage');
   drawer.hidden = !manage;
-  toggle.href = projectUrl(id, !manage);
+  const closeUrl = new URL(projectUrl(id));
+  if (!id) closeUrl.searchParams.set('view', 'projects');
+  toggle.href = manage ? closeUrl.href : projectUrl(id, true);
   toggle.setAttribute('aria-expanded', String(manage));
-  $('close-manage').href = projectUrl(id);
-  if (wasOpen !== manage) {
+  $('close-manage').href = closeUrl.href;
+  if (wasOpen !== manage && (wasOpen || params.has('view'))) {
     (manage ? $('manage-title') : toggle).focus({ preventScroll: true });
   }
   $('search-box').hidden = Boolean(id);
   $('back').href = projectUrl();
   $('new-project').hidden = !member || recoveringAdmin;
-  $('sign-in').hidden = manage || !githubEnabled || Boolean(user);
+  $('sign-in').hidden = !githubEnabled || Boolean(user);
   $('account-name').textContent = user ? name() : '';
   $('sign-out').hidden = !client || !user;
   if (manage && !member) renderManage([]);
@@ -343,7 +348,8 @@ function navigateDrawer(event) {
 $('nav-manage').addEventListener('click', navigateDrawer);
 $('close-manage').addEventListener('click', navigateDrawer);
 addEventListener('popstate', () => {
-  const shouldOpen = new URLSearchParams(location.search).get('view') === 'manage';
+  const params = new URLSearchParams(location.search);
+  const shouldOpen = params.get('view') === 'manage' || (!params.has('project') && !params.has('view'));
   const isOpen = !$('manage').hidden;
   if (shouldOpen !== isOpen) render().catch(showFailure);
 });
