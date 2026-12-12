@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="strict-origin">
   <meta name="theme-color" content="#09090b">
-  <title>پروژه‌های هوش مصنوعی | آکادمی مفید</title>
+  <title>AI Projects | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=admin-page">
-  <script type="module" src="./app.js?v=admin-page"></script>
-  <link rel="stylesheet" href="./home.css?v=full-width-robot">
-  <script type="module" src="./home.js?v=full-width-robot"></script>
+  <link rel="stylesheet" href="./styles.css?v=detail-glow">
+  <script type="module" src="./app.js?v=detail-glow"></script>
+  <link rel="stylesheet" href="./home.css?v=detail-glow">
+  <script type="module" src="./home.js?v=detail-glow"></script>
 </head>
 <body>
+  <div class="project-orbits" aria-hidden="true"></div>
   <a class="skip" href="#main">رفتن به محتوا</a>
   <header class="wrap header glass">
     <a class="identity" href="./" aria-label="آکادمی مفید">
@@ -38,12 +39,13 @@
     <p id="alert" class="notice error" role="alert" hidden></p>
     <section id="board">
       <div class="ai-hero robot-hero">
+        <div id="hero-light" aria-hidden="true"></div>
         <div class="robot-side">
           <img class="robot-poster" src="./assets/robot-preview.webp" alt="ربات سه‌بعدی" width="780" height="445" fetchpriority="high">
           <div id="interactive-hero" aria-hidden="true"></div>
         </div>
         <div class="hero-title">
-          <h1>پروژه‌های هوش مصنوعی</h1>
+          <h1 lang="en" dir="ltr">AI Projects</h1>
         </div>
       </div>
       <div class="overview" aria-label="نمای کلی">
@@ -62,11 +64,13 @@
           <div class="section-top compact"><h2>نسخه‌ها و گزارش‌ها</h2><a id="new-update" class="button secondary" href="./admin/" hidden>ثبت نسخه</a></div>
           <div id="updates"></div>
         </section>
-        <section class="panel">
-          <div class="section-top compact"><h2>نظرها</h2></div>
+        <section class="panel comments-panel" aria-labelledby="discussion-heading">
+          <div class="section-top compact"><h2 id="discussion-heading">نظرها</h2></div>
           <form id="comment-form" hidden>
+            <label for="comment-name">نام شما</label>
+            <input id="comment-name" name="author_name" type="text" autocomplete="name" maxlength="100" dir="auto" required>
             <label id="comment-label" for="comment-body">نظر شما</label>
-            <textarea id="comment-body" rows="3" maxlength="2000" required></textarea>
+            <textarea id="comment-body" name="body" rows="3" maxlength="2000" dir="auto" required></textarea>
             <div class="actions">
               <button class="button primary">ارسال نظر</button>
               <button type="button" class="button secondary" id="cancel-reply" hidden>لغو پاسخ</button>

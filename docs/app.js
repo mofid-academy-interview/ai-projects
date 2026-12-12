@@ -119,7 +119,7 @@ function publishDemo(table, entry) {
   }
 
   const id = crypto.randomUUID();
-  const item = { ...entry, id, author_id: user.id, author_name: name(), created_at: new Date().toISOString() };
+  const item = { ...entry, id, author_id: user.id, author_name: entry.author_name ?? name(), created_at: new Date().toISOString() };
   if (table === 'ai_comments') lists[table].push(item);
   else lists[table].unshift(item);
   try {
@@ -311,6 +311,7 @@ async function render() {
   const projects = await read('ai_projects', readFields);
   if (version !== routeVersion) return;
   active = projects.find((project) => project.id === id);
+  applyPageTheme(Boolean(active));
   $('board').hidden = Boolean(active);
   $('detail').hidden = !active;
   if (!active) {
@@ -322,7 +323,7 @@ async function render() {
     ['total-projects', 'total-updates', 'total-comments'].forEach((key, index) => {
       $(key).textContent = number.format(counts[index]);
     });
-    document.title = 'پروژه‌های هوش مصنوعی | آکادمی مفید';
+    document.title = 'AI Projects | آکادمی مفید';
     return;
   }
   const project = active;
@@ -395,21 +396,30 @@ $('editor-form')?.addEventListener('submit', async (event) => {
 
 $('comment-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const field = $('comment-body');
-  const body = field.value.trim();
-  if (!body) return;
+  const nameField = $('comment-name');
+  const bodyField = $('comment-body');
+  nameField.value = nameField.value.trim();
+  bodyField.value = bodyField.value.trim();
+  if (!event.currentTarget.reportValidity()) return;
   event.submitter.disabled = true;
-  field.disabled = true;
+  nameField.disabled = true;
+  bodyField.disabled = true;
   try {
-    await publish('ai_comments', { project_id: active.id, parent_id: parent, body });
-    field.value = '';
+    await publish('ai_comments', {
+      project_id: active.id,
+      parent_id: parent,
+      author_name: nameField.value,
+      body: bodyField.value,
+    });
+    bodyField.value = '';
     resetReply();
     await render();
   } catch {
     showFailure();
   } finally {
     event.submitter.disabled = false;
-    field.disabled = false;
+    nameField.disabled = false;
+    bodyField.disabled = false;
   }
 });
 
@@ -557,21 +567,30 @@ async function start() {
 }
 
 const theme = $('theme');
+let themeKey;
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   theme.setAttribute('aria-pressed', String(dark));
 }
-applyTheme(localStorage.getItem('mofid-ai-theme') !== 'light');
+
+function applyPageTheme(projectPage) {
+  document.body.classList.toggle('project-page', projectPage);
+  themeKey = projectPage ? 'mofid-ai-project-theme' : 'mofid-ai-theme';
+  const initialTheme = projectPage ? 'light' : 'dark';
+  applyTheme((localStorage.getItem(themeKey) || initialTheme) === 'dark');
+}
+
+const query = new URLSearchParams(location.search);
+applyPageTheme(!isAdminPage && Boolean(query.get('project')));
 theme.addEventListener('click', () => {
   const dark = theme.getAttribute('aria-pressed') !== 'true';
   applyTheme(dark);
-  localStorage.setItem('mofid-ai-theme', dark ? 'dark' : 'light');
+  localStorage.setItem(themeKey, dark ? 'dark' : 'light');
 });
 if (demo) addEventListener('storage', (event) => {
   if (event.key === 'mofid-ai-projects-demo') render().catch(showFailure);
 });
 
-const query = new URLSearchParams(location.search);
 if (!isAdminPage && query.get('view') === 'manage') {
   const destination = new URL(adminUrl);
   query.delete('view');
