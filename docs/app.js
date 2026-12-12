@@ -10,6 +10,8 @@ const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
 const readFields = 'id,title,description,url,author_id,author_name,created_at';
+const processManagementProjectId = '7cf93482-53c2-48b5-aced-5fb29a8119c8';
+const feedbackSectionId = 'project-feedback';
 const lists = { ai_projects: [], ai_updates: [], ai_comments: [] };
 const demoUser = { id: 'demo', user_metadata: { user_name: 'عضو نمونه' } };
 let client;
@@ -193,8 +195,14 @@ function renderBoard(projects) {
     title.href = projectUrl(project.id);
     card.querySelector('.project-icon').textContent = project.title.trim().charAt(0);
     card.querySelector('.description').textContent = project.description;
-    
     card.querySelector('.date').textContent = formatDate.format(new Date(project.created_at));
+    if (project.id === processManagementProjectId) {
+      const actions = $('project-feedback-actions').content.cloneNode(true);
+      const feedbackUrl = new URL(title.href);
+      feedbackUrl.hash = feedbackSectionId;
+      actions.querySelector('.feedback-link').href = feedbackUrl.href;
+      card.querySelector('.card-bottom').replaceChildren(actions);
+    }
     externalLink(card.querySelector('.external'), project.url);
     return card;
   });
@@ -304,7 +312,8 @@ async function render() {
   $('search-box').hidden = Boolean(id);
   $('back').href = projectUrl();
   $('sign-in').hidden = !githubEnabled || Boolean(user);
-  if (id !== active?.id) {
+  const projectChanged = id !== active?.id;
+  if (projectChanged) {
     resetReply();
     $('comment-body').value = '';
   }
@@ -334,6 +343,9 @@ async function render() {
   if (version !== routeVersion) return;
   document.title = project.title + ' | آکادمی مفید';
   renderDetail(project, updates, comments);
+  if (projectChanged && url.hash === '#' + feedbackSectionId) {
+    $(feedbackSectionId).scrollIntoView({ block: 'start' });
+  }
 }
 
 function showFailure() {
@@ -425,7 +437,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
 
 async function signIn() {
   if (!client) return;
-  const destination = location.search;
+  const destination = location.search ? location.search + location.hash : '';
   try {
     const { data, error } = await client.auth.signInWithOAuth({
       provider: 'github', options: { redirectTo: projectUrl(), skipBrowserRedirect: true },
