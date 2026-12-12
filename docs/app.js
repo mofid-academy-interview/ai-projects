@@ -279,20 +279,20 @@ async function render() {
   if (demo) reloadDemo();
   const params = new URL(location.href).searchParams;
   const id = params.get('project');
-  const manage = params.get('view') === 'manage' || (!id && !params.has('view'));
+  const inlineManage = !id;
+  const manage = inlineManage || params.get('view') === 'manage';
   const drawer = $('manage');
   const wasOpen = !drawer.hidden;
   const target = id ? $('manage-anchor') : $('manage-slot');
   if (drawer.parentElement !== target) target.append(drawer);
-  drawer.classList.toggle('inline-manage', !id);
+  drawer.classList.toggle('inline-manage', inlineManage);
   const toggle = $('nav-manage');
   drawer.hidden = !manage;
-  const closeUrl = new URL(projectUrl(id));
-  if (!id) closeUrl.searchParams.set('view', 'projects');
-  toggle.href = manage ? closeUrl.href : projectUrl(id, true);
+  toggle.href = inlineManage ? '#manage' : projectUrl(id, !manage);
   toggle.setAttribute('aria-expanded', String(manage));
-  $('close-manage').href = closeUrl.href;
-  if (wasOpen !== manage && (wasOpen || params.has('view'))) {
+  $('close-manage').href = projectUrl(id);
+  $('close-manage').hidden = inlineManage;
+  if (!inlineManage && wasOpen !== manage) {
     (manage ? $('manage-title') : toggle).focus({ preventScroll: true });
   }
   $('search-box').hidden = Boolean(id);
@@ -321,7 +321,7 @@ async function render() {
     ['total-projects', 'total-updates', 'total-comments'].forEach((key, index) => {
       $(key).textContent = number.format(counts[index]);
     });
-    document.title = manage ? 'پنل مدیریت | آکادمی مفید' : 'پروژه‌های هوش مصنوعی | آکادمی مفید';
+    document.title = 'پروژه‌های هوش مصنوعی | آکادمی مفید';
     return;
   }
   const project = active;
@@ -341,6 +341,11 @@ function showFailure() {
 function navigateDrawer(event) {
   if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
+  if (event.currentTarget.id === 'nav-manage' && $('manage').classList.contains('inline-manage')) {
+    $('manage').scrollIntoView({ block: 'nearest' });
+    $('manage-title').focus({ preventScroll: true });
+    return;
+  }
   history.pushState(null, '', event.currentTarget.href);
   render().catch(showFailure);
 }
@@ -349,12 +354,12 @@ $('nav-manage').addEventListener('click', navigateDrawer);
 $('close-manage').addEventListener('click', navigateDrawer);
 addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
-  const shouldOpen = params.get('view') === 'manage' || (!params.has('project') && !params.has('view'));
+  const shouldOpen = params.get('view') === 'manage' || !params.get('project');
   const isOpen = !$('manage').hidden;
   if (shouldOpen !== isOpen) render().catch(showFailure);
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !$('manage').hidden && !$('editor').open) {
+  if (event.key === 'Escape' && !$('manage').hidden && !$('manage').classList.contains('inline-manage') && !$('editor').open) {
     event.preventDefault();
     $('close-manage').click();
   }

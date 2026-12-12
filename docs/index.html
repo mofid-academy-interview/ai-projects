@@ -7,11 +7,10 @@
   <meta name="theme-color" content="#09090b">
   <title>پروژه‌های هوش مصنوعی | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=robot-form">
-  <script type="module" src="./app.js?v=robot-form"></script>
-  <script type="importmap">{"imports":{"react":"https://esm.sh/react@19.2.3","react/jsx-runtime":"https://esm.sh/react@19.2.3/jsx-runtime","react-dom/client":"https://esm.sh/react-dom@19.2.3/client?external=react","@splinetool/react-spline":"https://esm.sh/@splinetool/react-spline@4.1.0?external=react,react-dom","framer-motion":"https://esm.sh/framer-motion@12.23.26?external=react,react-dom","react-dom":"https://esm.sh/react-dom@19.2.3?external=react"}}</script>
-  <link rel="stylesheet" href="./home.css?v=robot-form">
-  <script type="module" src="./home.js?v=robot-form"></script>
+  <link rel="stylesheet" href="./styles.css?v=full-width-robot">
+  <script type="module" src="./app.js?v=full-width-robot"></script>
+  <link rel="stylesheet" href="./home.css?v=full-width-robot">
+  <script type="module" src="./home.js?v=full-width-robot"></script>
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -45,7 +44,10 @@
     <p id="alert" class="notice error" role="alert" hidden></p>
     <section id="board">
       <div class="ai-hero robot-form">
-        <div id="interactive-hero" class="robot-side"></div>
+        <div class="robot-side">
+          <img class="robot-poster" src="./assets/robot-preview.webp" alt="ربات سه‌بعدی" width="780" height="445" fetchpriority="high">
+          <div id="interactive-hero" aria-hidden="true"></div>
+        </div>
         <div id="manage-slot" class="form-side">
           <h1>پروژه‌های هوش مصنوعی</h1>
         </div>

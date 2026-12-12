@@ -1,3 +1,5 @@
+'use client'
+
 import { Component, lazy, Suspense, type ReactNode } from 'react'
 const Spline = lazy(() => import('@splinetool/react-spline'))
 
@@ -7,7 +9,20 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function SplineScene({ scene, className }: { scene: string; className?: string }) {
+type SplineSceneProps = {
+  scene: string
+  wasmPath?: string
+  className?: string
+  onReady?: () => void
+}
+
+export function SplineScene({ scene, wasmPath, className, onReady }: SplineSceneProps) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null
-  return <SceneBoundary><Suspense fallback={<div className="scene-loading" role="status">در حال بارگذاری صحنهٔ سه‌بعدی…</div>}><Spline scene={scene} className={className} /></Suspense></SceneBoundary>
+  return (
+    <SceneBoundary>
+      <Suspense fallback={null}>
+        <Spline scene={scene} wasmPath={wasmPath} className={className} onLoad={onReady} />
+      </Suspense>
+    </SceneBoundary>
+  )
 }

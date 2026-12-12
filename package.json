@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "esbuild src/home.tsx --bundle --packages=external --minify --jsx=automatic --format=esm --outfile=docs/home.js && tailwindcss --input src/home.css --content \"src/**/*.tsx\" --output docs/home.css --minify",
+    "build": "node scripts/fetch-spline-assets.mjs && esbuild src/home.tsx --bundle --splitting --minify --jsx=automatic --format=esm --outdir=docs --chunk-names=chunks/[name]-[hash] && tailwindcss --input src/home.css --content \"src/**/*.tsx\" --output docs/home.css --minify",
     "typecheck": "tsc"
   },
   "keywords": [],
@@ -30,5 +30,11 @@
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "tailwind-merge": "^3.7.3"
+  },
+  "overrides": {
+    "framer-motion": {
+      "motion-dom": "12.23.23",
+      "motion-utils": "12.23.6"
+    }
   }
 }
