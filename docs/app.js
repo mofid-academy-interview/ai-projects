@@ -249,9 +249,6 @@ function renderDetail(project, updates, comments) {
   updateUrl.searchParams.set('project', project.id);
   updateLink.href = updateUrl.href;
   updateLink.hidden = !canManage(project);
-  $('comment-form').hidden = !user;
-  $('comment-guest').hidden = Boolean(user) || !client;
-  $('comment-guest').textContent = githubEnabled ? 'برای ثبت نظر یا پاسخ، وارد شوید.' : 'ثبت نظر پس از فعال شدن ورود با گیت‌هاب در دسترس است.';
 
   if (!updates.length) showEmpty($('updates'), 'هنوز گزارشی ثبت نشده است.');
   else $('updates').replaceChildren(...updates.map((update) => {
@@ -286,16 +283,16 @@ function renderDetail(project, updates, comments) {
       row.append(target);
     }
     row.append(make('p', comment.body));
-    if (user) {
-      const reply = make('button', 'پاسخ', 'reply-link');
-      reply.addEventListener('click', () => {
-        parent = comment.id;
-        $('comment-label').textContent = 'پاسخ به ' + (comment.author_name === 'mofid-academy-interview' ? 'مدیر' : comment.author_name);
-        $('cancel-reply').hidden = false;
-        $('comment-body').focus();
-      });
-      row.append(reply);
-    }
+    const reply = make('button', 'پاسخ', 'reply-link');
+    reply.type = 'button';
+    reply.addEventListener('click', () => {
+      parent = comment.id;
+      $('comment-label').textContent = 'پاسخ به ' + (comment.author_name === 'mofid-academy-interview' ? 'مدیر' : comment.author_name);
+      $('cancel-reply').hidden = false;
+      const nameField = $('comment-name');
+      (nameField.value.trim() ? $('comment-body') : nameField).focus();
+    });
+    row.append(reply);
     return row;
   }));
 }
@@ -322,7 +319,7 @@ async function render() {
   }
   $('search-box').hidden = Boolean(id);
   $('back').href = projectUrl();
-  $('sign-in').hidden = !githubEnabled || Boolean(user);
+  $('sign-in').hidden = Boolean(id) || !githubEnabled || Boolean(user);
   const projectChanged = id !== active?.id;
   if (projectChanged) {
     resetReply();
@@ -554,7 +551,7 @@ async function start() {
     });
     const [session, settings] = await Promise.all([
       client.auth.getSession(),
-      isAdminPage ? null : fetch(configuration.url + '/auth/v1/settings', { headers: { apikey: configuration.publishableKey } })
+      isAdminPage || query.has('project') ? null : fetch(configuration.url + '/auth/v1/settings', { headers: { apikey: configuration.publishableKey } })
         .then((response) => response.ok ? response.json() : null)
         .catch(() => null),
     ]);

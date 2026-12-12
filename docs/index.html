@@ -8,7 +8,7 @@
   <title>AI Projects | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
   <link rel="stylesheet" href="./styles.css?v=project-logos">
-  <script type="module" src="./app.js?v=project-logos"></script>
+  <script type="module" src="./app.js?v=open-feedback"></script>
   <link rel="stylesheet" href="./home.css?v=detail-glow">
   <script type="module" src="./home.js?v=detail-glow"></script>
 </head>
@@ -66,7 +66,7 @@
         </section>
         <section id="project-feedback" class="panel comments-panel" aria-labelledby="discussion-heading">
           <div class="section-top compact"><h2 id="discussion-heading">نظرها</h2></div>
-          <form id="comment-form" hidden>
+          <form id="comment-form">
             <label for="comment-name">نام شما</label>
             <input id="comment-name" name="author_name" type="text" autocomplete="name" maxlength="100" dir="auto" required>
             <label id="comment-label" for="comment-body">نظر شما</label>
@@ -76,7 +76,6 @@
               <button type="button" class="button secondary" id="cancel-reply" hidden>لغو پاسخ</button>
             </div>
           </form>
-          <p id="comment-guest" class="muted" hidden>برای ثبت نظر یا پاسخ، وارد شوید.</p>
           <div id="comments"></div>
         </section>
       </div>
