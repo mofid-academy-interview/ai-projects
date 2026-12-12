@@ -575,8 +575,8 @@ function applyTheme(dark) {
 
 function applyPageTheme(projectPage) {
   document.body.classList.toggle('project-page', projectPage);
-  themeKey = projectPage ? 'mofid-ai-project-theme' : 'mofid-ai-theme';
-  const initialTheme = projectPage ? 'light' : 'dark';
+  themeKey = isAdminPage ? 'mofid-ai-theme' : projectPage ? 'mofid-ai-project-theme' : 'mofid-ai-home-theme';
+  const initialTheme = isAdminPage ? 'dark' : 'light';
   applyTheme((localStorage.getItem(themeKey) || initialTheme) === 'dark');
 }
 

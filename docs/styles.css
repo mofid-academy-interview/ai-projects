@@ -129,19 +129,20 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
   overflow:hidden;
   margin-bottom:10px;
   border-radius:16px;
-  color:#f8fbff;
-  background:radial-gradient(ellipse at 72% 45%,#343c50,transparent 55%),radial-gradient(ellipse at 16% 12%,#23293a,transparent 62%),#10141d;
+  color:var(--ink);
+  background:var(--hero-background);
+  border:1px solid var(--rim);
 }
 .robot-side{grid-area:robot;position:relative;min-height:clamp(360px,53vh,610px)}
 .hero-title{grid-area:title;position:relative;z-index:3;display:grid;place-items:center;min-width:0;padding:clamp(16px,4vw,68px)}
 .hero-title h1{font-size:clamp(1.8rem,3.8vw,3.35rem);font-weight:780;letter-spacing:-.045em;line-height:1.15}
 #hero-light{position:absolute;inset:0;z-index:2;pointer-events:none}
-.ai-spotlight{position:absolute;border-radius:50%;background:radial-gradient(circle,#9edaf233 0%,#8cbaec1f 32%,transparent 71%);opacity:0;transition:opacity .2s}
+.ai-spotlight{position:absolute;border-radius:50%;background:radial-gradient(circle,var(--hero-glow),transparent 71%);opacity:0;transition:opacity .2s}
 .ai-spotlight.visible-light{opacity:1}
 #interactive-hero,.robot-side .ai-hero-scene{position:absolute;inset:0}
 .robot-side .ai-hero-scene{border:0;border-radius:0;background:transparent}
 .ai-canvas{position:absolute!important;inset:0;width:100%;height:100%}
-.robot-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;mask-image:radial-gradient(ellipse 50% 78% at 50% 59%,#000 52%,transparent 98%)}
+.robot-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;pointer-events:none}
 .robot-side:has(.spline-ready) .robot-poster{visibility:hidden}
 .ai-hero-scene:not(.spline-ready) .ai-canvas{opacity:0}
 @media(max-width:640px){
@@ -151,7 +152,7 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
 }
 
 .project-orbits{display:none}
-.project-page{
+.projects-site{
   --ink:#142943;
   --muted:#4b617a;
   --line:#9cb7d666;
@@ -164,15 +165,18 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
   --orbit-line:#789cc328;
   --orbit-accent:#4885bb80;
   --field:#fcfdff;
+  --link:#17617b;
+  --hero-glow:#4ad7ed61;
+  --hero-background:radial-gradient(ellipse at 94% 4%,#b1f1f8,transparent 54%),radial-gradient(ellipse at 2% 96%,#dce4ff,transparent 61%),linear-gradient(125deg,#fafcff,#eef5ff);
   isolation:isolate;
   background:#edf3ff;
   color:var(--ink);
 }
-.project-page::before{
+.projects-site::before{
   inset:0;
   background:radial-gradient(ellipse at 94% 5%,#a9f3fa 0%,transparent 42%),radial-gradient(ellipse at 3% 91%,#d4dcff 0%,transparent 49%),linear-gradient(145deg,#f5f9ff,#eaf1ff);
 }
-.project-page .project-orbits{
+.projects-site .project-orbits{
   display:block;
   position:fixed;
   z-index:-1;
@@ -196,7 +200,11 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
 }
 .project-orbits::after{inset:22%;animation-duration:43s;animation-direction:reverse;animation-delay:-14s}
 @keyframes orbit-rotation{to{transform:rotate(360deg)}}
-.project-page :is(.header,.stage){width:min(1440px,calc(100% - clamp(20px,5vw,84px)));box-shadow:0 12px 40px #45658915}
+.projects-site :is(.header,.stage){box-shadow:0 12px 40px #45658915}
+.projects-site .external{color:var(--link)}
+.projects-site #sign-in{background:var(--primary);color:var(--primary-ink);box-shadow:0 4px 12px #17b2cd38}
+.projects-site .search:focus-within{border-color:#25bfd9;box-shadow:0 0 0 2px #25bfd920}
+.project-page :is(.header,.stage){width:min(1440px,calc(100% - clamp(20px,5vw,84px)))}
 .project-page .stage{margin-top:clamp(12px,2.3vw,30px);padding:clamp(12px,2.1vw,26px)}
 .project-page .columns{gap:clamp(12px,1.8vw,22px)}
 .project-page .panel{padding:clamp(14px,2vw,22px);border-radius:19px;border-color:var(--line)}
@@ -207,7 +215,7 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
 .project-page #comment-form :is(input,textarea):focus{outline:2px solid #25bfd9;outline-offset:1px}
 .project-page .primary{box-shadow:0 4px 12px #17b2cd38}
 
-:root[data-theme=dark] .project-page{
+:root[data-theme=dark] .projects-site{
   --ink:#eef6ff;
   --muted:#c1d0e6;
   --line:#93b0d146;
@@ -216,11 +224,14 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
   --card:#253950e0;
   --raised:#2c425c;
   --field:#23374e;
+  --link:#a7e1f3;
   --orbit-line:#9ec2e329;
   --orbit-accent:#78c7e280;
+  --hero-glow:#9edaf233;
+  --hero-background:radial-gradient(ellipse at 72% 45%,#343c50,transparent 55%),radial-gradient(ellipse at 16% 12%,#23293a,transparent 62%),#10141d;
   background:#1b2b42;
 }
-:root[data-theme=dark] .project-page::before{background:radial-gradient(ellipse at 94% 7%,#2b6276,transparent 51%),radial-gradient(ellipse at 6% 91%,#343f66,transparent 54%),#19273a}
+:root[data-theme=dark] .projects-site::before{background:radial-gradient(ellipse at 94% 7%,#2b6276,transparent 51%),radial-gradient(ellipse at 6% 91%,#343f66,transparent 54%),#19273a}
 
 @media(prefers-reduced-motion:reduce){
   #hero-light{display:none}
