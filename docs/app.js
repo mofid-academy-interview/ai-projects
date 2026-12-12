@@ -560,7 +560,7 @@ function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   theme.setAttribute('aria-pressed', String(dark));
 }
-applyTheme(localStorage.getItem('mofid-ai-theme') === 'dark');
+applyTheme(localStorage.getItem('mofid-ai-theme') !== 'light');
 theme.addEventListener('click', () => {
   const dark = theme.getAttribute('aria-pressed') !== 'true';
   applyTheme(dark);

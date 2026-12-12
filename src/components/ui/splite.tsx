@@ -9,5 +9,5 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 export function SplineScene({ scene, className }: { scene: string; className?: string }) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null
-  return <SceneBoundary><Suspense fallback={null}><Spline scene={scene} className={className} /></Suspense></SceneBoundary>
+  return <SceneBoundary><Suspense fallback={<div className="scene-loading" role="status">در حال بارگذاری صحنهٔ سه‌بعدی…</div>}><Spline scene={scene} className={className} /></Suspense></SceneBoundary>
 }

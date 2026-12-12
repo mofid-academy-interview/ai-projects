@@ -138,3 +138,22 @@ form .actions{margin-block:10px}
 .ai-spotlight.visible-light{opacity:1}
 @media(max-width:760px){.wrap{width:calc(100% - 20px)}.header{grid-template-columns:1fr auto}.header .search{grid-row:3}#liquid-nav{grid-row:2;grid-column:1/-1;justify-self:center}.stage{padding:10px}.manage-drawer{--drawer-top:165px}.ai-hero{height:172px}.ai-hero-copy{padding:10px}}
 @media(max-width:400px){.ai-hero{grid-template-columns:1.1fr 1fr}.metric{padding:6px;min-height:63px}}
+
+/* Apply the Spline card palette to the full projects interface. */
+:root{background:#09090b;--ink:#18181b;--muted:#52525b;--line:#d4d4d8;--rim:#d4d4d8;--shine:transparent;--glass:#fafafa;--card:#f4f4f5;--raised:#fff;--primary:#18181b;--primary-ink:#fafafa}
+:root[data-theme=dark]{--ink:#f4f4f5;--muted:#b7b7bf;--line:#34343b;--rim:#303037;--shine:transparent;--glass:#111114;--card:#18181c;--raised:#202026;--primary:#f4f4f5;--primary-ink:#18181b}
+body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%);filter:none}
+:root[data-theme=dark] body::before{filter:none}
+.glass,.metric,.card,.panel,.managed-row{background:var(--card);box-shadow:none}
+.stage{background:var(--glass);margin-top:12px}
+.header{background:var(--glass)}
+.accent{background:var(--card);color:var(--ink)}
+.manage-drawer{background:var(--raised)}
+#interactive-hero{display:block}
+.ai-hero{height:clamp(300px,49vw,500px);border-color:#303037;background:radial-gradient(ellipse at 26% 10%,#21212a,transparent 58%),#0a0a0c;color:#fafafa}
+.ai-hero-copy{padding:clamp(16px,5vw,56px)}
+.ai-hero-copy h1{font-size:clamp(1.7rem,4vw,3rem);background:linear-gradient(#fff,#a1a1aa);background-clip:text;color:transparent}
+.ai-hero-copy .secondary{background:#e4e4e7;border-color:#e4e4e7;color:#18181b}
+.scene-loading{display:grid;place-items:center;height:100%;padding:12px;color:#d4d4d8;font-size:.85rem}
+@media(max-width:600px){.ai-hero{height:330px;grid-template-columns:1fr;grid-template-rows:auto 1fr}.ai-hero-copy{gap:6px;padding:13px 15px}.ai-hero-copy h1{font-size:1.55rem}}
+@media(prefers-reduced-motion:reduce){.ai-spotlight{display:none}}
