@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="strict-origin">
-  <meta name="theme-color" content="#09090b">
+  <meta name="theme-color" content="#edf3ff">
   <meta name="robots" content="noindex">
   <title>پنل مدیریت | پروژه‌های هوش مصنوعی</title>
   <link rel="icon" href="../assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="../styles.css?v=admin-page">
-  <script type="module" src="../app.js?v=admin-page"></script>
+  <link rel="stylesheet" href="../styles.css?v=project-dashboard">
+  <script type="module" src="../app.js?v=project-dashboard"></script>
 </head>
-<body data-page="admin">
+<body class="projects-site" data-page="admin">
   <a class="skip" href="#main">رفتن به محتوا</a>
   <header class="admin-wrap header admin-header glass">
     <a class="identity" href="../">
@@ -27,10 +27,12 @@
     </div>
   </header>
   <main id="main" class="admin-wrap stage admin-stage glass">
-    <h1>پنل مدیریت</h1>
+    <div class="dashboard-title">
+      <h1>پنل مدیریت</h1>
+      <button id="new-project" class="button primary" hidden>＋ ثبت پروژه</button>
+    </div>
     <p id="mode" class="notice" hidden></p>
     <p id="alert" class="notice error" role="alert" hidden></p>
-    <button id="new-project" class="button primary" hidden>＋ ثبت پروژه</button>
     <form id="admin-login" hidden>
       <label for="admin-email">ایمیل مدیر</label>
       <input id="admin-email" type="email" autocomplete="username" dir="ltr" required>
@@ -45,7 +47,62 @@
       <div class="actions"><button type="submit" class="button primary">ذخیرهٔ رمز جدید</button></div>
     </form>
     <p id="manage-note" class="notice" role="status" hidden></p>
-    <div id="managed-projects" class="managed-projects"></div>
+    <div class="dashboard-grid" id="dashboard" hidden>
+      <aside class="panel dashboard-sidebar" aria-labelledby="dashboard-projects-heading">
+        <div class="section-top compact">
+          <h2 id="dashboard-projects-heading">پروژه‌ها</h2>
+          <span id="managed-count" class="count"></span>
+        </div>
+        <div id="managed-projects" class="managed-projects"></div>
+      </aside>
+      <section id="project-workspace" aria-labelledby="managed-title" hidden>
+        <header class="panel workspace-heading">
+          <h2 id="managed-title"></h2>
+          <div class="actions">
+            <a id="managed-public-link" class="button secondary">مشاهدهٔ پروژه</a>
+            <button type="button" id="edit-project" class="button secondary">ویرایش پروژه</button>
+            <button type="button" id="publish-version" class="button primary">ثبت نسخه</button>
+          </div>
+        </header>
+        <div class="workspace-tools">
+          <section class="panel" aria-labelledby="guide-title">
+            <h3 id="guide-title">راهنمای PDF</h3>
+            <a id="managed-guide" class="external" hidden>مشاهدهٔ راهنما ↗</a>
+            <form id="guide-upload">
+              <label for="guide-file">فایل راهنما</label>
+              <input id="guide-file" name="guide" type="file" accept=".pdf,application/pdf" required>
+              <div class="actions"><button type="submit" class="button secondary">بارگذاری PDF</button></div>
+              <p id="guide-status" class="notice" role="status" hidden></p>
+            </form>
+          </section>
+          <section class="panel" id="editor-access" aria-labelledby="access-title" hidden>
+            <h3 id="access-title">دسترسی همکاران</h3>
+            <form id="assign-editor">
+              <label for="editor-name">نام همکار</label>
+              <input id="editor-name" name="editorName" type="text" maxlength="100" required>
+              <label for="editor-email">ایمیل ورود همکار</label>
+              <input id="editor-email" name="editorEmail" type="email" dir="ltr" required>
+              <div class="actions"><button type="submit" class="button secondary">افزودن دسترسی</button></div>
+              <p id="access-status" class="notice" role="status" hidden></p>
+            </form>
+            <ul id="project-editors" class="editor-list"></ul>
+          </section>
+        </div>
+        <section class="panel" aria-labelledby="manage-comments-title">
+          <div class="section-top compact"><h3 id="manage-comments-title">نظرها و پاسخ‌ها</h3></div>
+          <form id="staff-reply-form" hidden>
+            <label id="staff-reply-label" for="staff-reply-body">پاسخ رسمی</label>
+            <textarea id="staff-reply-body" name="body" rows="3" maxlength="2000" required></textarea>
+            <div class="actions">
+              <button type="submit" class="button primary">ارسال پاسخ</button>
+              <button type="button" id="cancel-staff-reply" class="button secondary">لغو پاسخ</button>
+            </div>
+          </form>
+          <p id="discussion-status" class="notice" role="status" hidden></p>
+          <div id="managed-comments"></div>
+        </section>
+      </section>
+    </div>
   </main>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="editor-form">
@@ -55,13 +112,15 @@
       <div id="version-field" hidden>
         <label for="entry-version">شمارهٔ نسخه</label>
         <input id="entry-version" name="version" maxlength="40" dir="ltr" placeholder="v1.1.0">
+        <label for="entry-time">تاریخ و ساعت اعلام (زمان محلی)</label>
+        <input id="entry-time" name="announcement" type="datetime-local" dir="ltr">
       </div>
       <label for="entry-body" id="body-label">توضیح</label>
       <textarea id="entry-body" name="body" rows="4" maxlength="3000" required></textarea>
       <label for="entry-url" id="url-label">لینک پروژه</label>
       <input id="entry-url" name="url" type="url" maxlength="1000" dir="ltr" placeholder="https://">
       <p id="editor-error" role="alert" class="error" hidden></p>
-      <div class="actions"><button class="button primary">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
+      <div class="actions"><button class="button primary" id="editor-submit">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
     </form>
   </dialog>
 </body>

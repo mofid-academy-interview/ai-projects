@@ -90,11 +90,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .notice{width:fit-content;padding:3px 12px;border-radius:12px;background:var(--raised);font-size:.86rem;border:1px solid var(--rim)}
 .notice.error,#editor-error{background:#ffe6d9;color:#8c231b}
 .empty{grid-column:1/-1;background:var(--card);border:1px dashed var(--line);border-radius:13px;padding:16px;color:var(--muted)}
-.managed-projects{display:grid;gap:10px;margin-top:12px}
+.managed-projects{display:grid;gap:8px;margin-top:12px}
 .managed-projects:empty{display:none}
-.managed-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px}
-.managed-row a{flex:1 1 130px;font-weight:750;text-decoration:none;overflow-wrap:anywhere}
-.managed-row a:hover{text-decoration:underline}
 .back{display:inline-flex;margin-bottom:14px;font-size:.91rem;font-weight:750;text-decoration:none}
 .project-header{margin-bottom:14px;padding:18px 22px}
 .project-header .description{margin-block:5px 9px}
@@ -281,3 +278,38 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
 .admin-stage{padding:clamp(14px,4vw,24px)}
 .admin-stage h1{font-size:1.5rem;margin-bottom:12px}
 .admin-stage .notice{margin-top:8px}
+.has-dashboard .admin-wrap{width:min(1220px,calc(100% - clamp(24px,5vw,76px)))}
+.dashboard-title,.workspace-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.dashboard-title{margin-bottom:14px}
+.dashboard-title h1{margin:0}
+.dashboard-grid{display:grid;grid-template-columns:minmax(185px, .31fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
+.dashboard-grid .panel{border-color:var(--line);border-radius:16px;padding:14px}
+.dashboard-project{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--field);padding:9px 10px;text-align:start;font-weight:680;overflow-wrap:anywhere}
+.dashboard-project[aria-current=true],.dashboard-project:hover{border-color:var(--primary);background:var(--raised)}
+#project-workspace{display:grid;gap:12px;min-width:0}
+.workspace-heading h2{font-size:1.3rem;overflow-wrap:anywhere}
+.workspace-heading .actions{gap:7px;flex-wrap:wrap}
+.workspace-heading .button,.workspace-tools .button{min-height:36px}
+.workspace-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,248px),1fr));gap:12px}
+.workspace-tools h3,#manage-comments-title{font-size:1.05rem}
+.workspace-tools input[type=file]{font-size:.84rem}
+.editor-list{margin:8px 0 0;padding:0;list-style:none}
+.editor-list:empty{display:none}
+.editor-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-block:6px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.editor-row .button{min-height:32px;font-size:.78rem}
+.comment-thread,.comment-children,.version-timeline{list-style:none;margin:0;padding:0}
+.thread-item{min-width:0;scroll-margin-block-start:18px}
+.comment-children{margin-inline-start:10px;padding-inline-start:10px;border-inline-start:1px solid var(--line)}
+.comment-children .comment-children .comment-children{margin-inline-start:0;padding-inline-start:0;border-inline-start:0}
+.comment-actions{display:flex;align-items:center;flex-wrap:wrap;gap:18px;margin-top:4px}
+.reply-badge{border:1px solid var(--line);border-radius:99px;background:var(--raised);color:var(--link);font-size:.77rem;font-weight:750;padding-inline:8px}
+.remove-comment{color:#a12c3b}
+:root[data-theme=dark] .remove-comment{color:#ffabb4}
+.version-timeline{border-inline-start:1px solid var(--line);margin-inline-start:5px;padding-inline-start:16px}
+.version-entry{position:relative;border-top:0;padding-block:4px 16px}
+.version-entry::before{content:"";position:absolute;inset-inline-start:-21px;top:11px;width:9px;height:9px;border-radius:50%;background:var(--primary);border:1px solid var(--rim)}
+#staff-reply-form{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--raised)}
+@media(max-width:780px){
+  .dashboard-grid{grid-template-columns:1fr}
+  .managed-projects{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+}

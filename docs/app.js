@@ -9,7 +9,9 @@ const connected = Boolean(configuration.url && configuration.publishableKey);
 const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
-const readFields = 'id,title,description,url,author_id,author_name,created_at';
+const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path';
+const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role';
+const guideBucket = 'ai-project-guides';
 const projectLogos = new Map([
   ['7cf93482-53c2-48b5-aced-5fb29a8119c8', 'ai-workflow.webp'],
   ['56471809-ecf7-463c-8b34-ae5be4498720', 'ai-service-center.webp'],
@@ -23,6 +25,10 @@ let recoveringAdmin = false;
 let user;
 let member = false;
 let admin = false;
+let projectAccess = new Map();
+let managedProject;
+let managedProjectId;
+let staffReplyTarget;
 let active;
 let editorProject;
 let mode;
@@ -103,9 +109,17 @@ function reloadDemo() {
   }
 }
 
+function saveDemo() {
+  try {
+    localStorage.setItem('mofid-ai-projects-demo', JSON.stringify(lists));
+  } catch {
+    // Keep the current in-memory preview available.
+  }
+}
+
 async function read(table, fields, projectId) {
   if (!client) {
-    return lists[table].filter((item) => !projectId || item.project_id === projectId);
+    return lists[table].filter((item) => (!projectId || item.project_id === projectId) && !item.deleted_at);
   }
   let query = client.from(table).select(fields).order('created_at', { ascending: table === 'ai_comments' });
   if (projectId) query = query.eq('project_id', projectId);
@@ -125,13 +139,14 @@ function publishDemo(table, entry) {
 
   const id = crypto.randomUUID();
   const item = { ...entry, id, author_id: user.id, author_name: entry.author_name ?? name(), created_at: new Date().toISOString() };
-  if (table === 'ai_comments') lists[table].push(item);
-  else lists[table].unshift(item);
-  try {
-    localStorage.setItem('mofid-ai-projects-demo', JSON.stringify(lists));
-  } catch {
-    // Keep the current in-memory preview available.
+  if (table === 'ai_comments') {
+    const project = lists.ai_projects.find((row) => row.id === item.project_id);
+    if (item.parent_id && canManage(project)) item.reply_role = admin ? 'admin' : 'project_team';
+    lists[table].push(item);
+  } else {
+    lists[table].unshift(item);
   }
+  saveDemo();
   return id;
 }
 
@@ -146,34 +161,116 @@ async function publish(table, entry) {
 }
 
 function canManage(project) {
-  return member && (admin || project.author_id === user?.id);
+  return Boolean(project && user && (admin || project.author_id === user.id || projectAccess.has(project.id)));
 }
 
-function renderManage(projects) {
-  $('new-project').hidden = !member || recoveringAdmin;
-  $('admin-login').hidden = !client || member || recoveringAdmin;
-  $('recover-admin').hidden = $('admin-login').hidden;
-  $('new-admin-password').hidden = !recoveringAdmin || !admin;
-  setMessage('manage-note', !member && user ? 'برای مدیریت، رمز پنل را وارد کنید.' : '');
-  const owned = projects.filter(canManage);
-  if (!owned.length) {
-    $('managed-projects').replaceChildren();
-    if (member && !recoveringAdmin) showEmpty($('managed-projects'), 'هنوز پروژه‌ای در پنل شما ثبت نشده است.');
+function guideUrl(path) {
+  return client && path ? client.storage.from(guideBucket).getPublicUrl(path).data.publicUrl : '';
+}
+
+async function saveProject(id, fields, previousGuide) {
+  if (demo) {
+    reloadDemo();
+    const project = lists.ai_projects.find((row) => row.id === id);
+    if (!canManage(project)) throw new Error('Permission denied');
+    Object.assign(project, fields);
+    saveDemo();
     return;
   }
+  let update = client.from('ai_projects').update(fields).eq('id', id);
+  if (previousGuide !== undefined) {
+    update = previousGuide === null ? update.is('guide_path', null) : update.eq('guide_path', previousGuide);
+  }
+  const { data, error } = await update.select('id').maybeSingle();
+  if (error || !data) throw error || new Error('ai_project_changed');
+}
+
+function resetStaffReply() {
+  staffReplyTarget = null;
+  $('staff-reply-form').reset();
+  $('staff-reply-form').hidden = true;
+}
+
+function openStaffReply(comment) {
+  staffReplyTarget = comment.id;
+  $('staff-reply-label').textContent = 'پاسخ رسمی به ' + commentName(comment);
+  $('staff-reply-form').hidden = false;
+  $('staff-reply-body').focus();
+}
+
+async function readEditors(projectId) {
+  if (!client || !admin) return [];
+  const { data, error } = await client.from('ai_project_editors').select('user_id,display_name')
+    .eq('project_id', projectId).order('display_name');
+  if (error) throw error;
+  return data;
+}
+
+async function renderManage(projects, version, requestedId) {
+  const owned = projects.filter(canManage);
+  const allowed = !recoveringAdmin && (member || owned.length > 0);
+  document.body.classList.toggle('has-dashboard', allowed);
+  $('dashboard').hidden = !allowed;
+  $('new-project').hidden = !member || recoveringAdmin;
+  $('admin-login').hidden = !client || allowed || recoveringAdmin;
+  $('recover-admin').hidden = $('admin-login').hidden;
+  $('new-admin-password').hidden = !recoveringAdmin || !admin;
+  setMessage('manage-note', !allowed && !recoveringAdmin && user ? 'برای این حساب دسترسی مدیریت پروژه ثبت نشده است.' : '');
+  const nextProject = owned.find((project) => project.id === (requestedId || managedProjectId)) || owned[0];
+  $('managed-count').textContent = number.format(owned.length);
+  const workspace = $('project-workspace');
+  workspace.hidden = !allowed || !nextProject;
+  if (!allowed) return;
+  if (!nextProject) {
+    showEmpty($('managed-projects'), 'هنوز پروژه‌ای در پنل شما ثبت نشده است.');
+    return;
+  }
+  const switched = managedProject?.id !== nextProject.id;
+  managedProject = nextProject;
+  managedProjectId = nextProject.id;
   $('managed-projects').replaceChildren(...owned.map((project) => {
-    const row = make('article', '', 'managed-row');
-    const link = make('a', project.title);
-    link.href = projectUrl(project.id);
-    const button = make('button', 'ثبت نسخه', 'button secondary');
-    button.addEventListener('click', () => openEditor('update', project));
-    row.append(link, button);
+    const button = make('button', project.title, 'dashboard-project');
+    button.type = 'button';
+    if (project.id === managedProjectId) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => {
+      if (project.id === managedProjectId) return;
+      managedProjectId = project.id;
+      workspace.hidden = true;
+      render().catch(showFailure);
+    });
+    return button;
+  }));
+  if (switched) {
+    resetStaffReply();
+    $('guide-upload').reset();
+    $('assign-editor').reset();
+    $('project-editors').replaceChildren();
+    $('managed-comments').replaceChildren();
+    ['guide-status', 'access-status', 'discussion-status'].forEach((id) => setMessage(id, ''));
+  }
+  $('managed-title').textContent = nextProject.title;
+  $('managed-public-link').href = projectUrl(nextProject.id);
+  $('guide-upload').hidden = !client;
+  externalLink($('managed-guide'), guideUrl(nextProject.guide_path));
+  $('editor-access').hidden = !client || !admin;
+  const [comments, editors] = await Promise.all([
+    read('ai_comments', commentFields, nextProject.id),
+    readEditors(nextProject.id),
+  ]);
+  if (version !== routeVersion) return;
+  renderDiscussion($('managed-comments'), comments, openStaffReply, admin ? removeComment : null);
+  $('project-editors').replaceChildren(...editors.map((editor) => {
+    const row = make('li', '', 'editor-row');
+    const button = make('button', 'لغو دسترسی', 'button secondary');
+    button.type = 'button';
+    button.addEventListener('click', () => revokeEditor(nextProject.id, editor.user_id, button));
+    row.append(make('span', editor.display_name), button);
     return row;
   }));
 }
 
 async function total(table) {
-  if (demo) return lists[table].length;
+  if (demo) return (await read(table, 'id')).length;
   const { count, error } = await client.from(table).select('id', { count: 'exact', head: true });
   if (error) throw error;
   return count;
@@ -226,6 +323,103 @@ function resetReply() {
   $('cancel-reply').hidden = true;
 }
 
+function commentName(comment) {
+  return comment.author_name === 'mofid-academy-interview' ? 'مدیر' : comment.author_name;
+}
+
+function timeLabel(value) {
+  const time = make('time', formatDate.format(new Date(value)), 'date muted');
+  time.dateTime = value;
+  return time;
+}
+
+function renderDiscussion(container, comments, onReply, onRemove) {
+  if (!comments.length) {
+    showEmpty(container, 'هنوز نظری ثبت نشده است.');
+    return;
+  }
+  const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
+  const entries = new Map();
+  const thread = make('ol', '', 'comment-thread');
+  for (const comment of comments) {
+    const item = make('li', '', 'thread-item');
+    item.id = 'comment-' + comment.id;
+    const row = make('article', '', 'entry');
+    const meta = make('div', '', 'comment-meta');
+    meta.append(make('strong', commentName(comment)), timeLabel(comment.created_at));
+    if (comment.reply_role) {
+      meta.append(make('span', comment.reply_role === 'admin' ? 'پاسخ مدیر' : 'پاسخ تیم پروژه', 'reply-badge'));
+    }
+    row.append(meta);
+    if (comment.parent_id) {
+      const previous = commentsById.get(comment.parent_id);
+      if (previous) {
+        const replyTo = make('a', 'در پاسخ به ' + commentName(previous), 'reply-to');
+        replyTo.href = '#comment-' + previous.id;
+        row.append(replyTo);
+      } else {
+        row.append(make('span', 'در پاسخ به نظر حذف‌شده', 'reply-to'));
+      }
+    }
+    row.append(make('p', comment.body));
+    const actions = make('div', '', 'comment-actions');
+    const reply = make('button', 'پاسخ', 'reply-link');
+    reply.type = 'button';
+    reply.addEventListener('click', () => onReply(comment));
+    actions.append(reply);
+    if (onRemove) {
+      const remove = make('button', 'حذف نظر', 'reply-link remove-comment');
+      remove.type = 'button';
+      remove.addEventListener('click', () => onRemove(comment, remove));
+      actions.append(remove);
+    }
+    row.append(actions);
+    item.append(row);
+    entries.set(comment.id, { item });
+  }
+  for (const comment of comments) {
+    const entry = entries.get(comment.id);
+    const previous = entries.get(comment.parent_id);
+    if (!previous) {
+      thread.append(entry.item);
+      continue;
+    }
+    if (!previous.replies) {
+      previous.replies = make('ol', '', 'comment-children');
+      previous.item.append(previous.replies);
+    }
+    previous.replies.append(entry.item);
+  }
+  container.replaceChildren(thread);
+}
+
+function renderUpdates(updates) {
+  if (!updates.length) {
+    showEmpty($('updates'), 'هنوز گزارشی ثبت نشده است.');
+    return;
+  }
+  const timeline = make('ol', '', 'version-timeline');
+  const timestamp = (update) => update.announced_at || update.created_at;
+  const sorted = [...updates].sort((a, b) => Date.parse(timestamp(b)) - Date.parse(timestamp(a)));
+  for (const update of sorted) {
+    const row = make('li', '', 'entry version-entry');
+    const title = make('h3', update.title);
+    if (update.version) {
+      const badge = make('bdi', update.version, 'version');
+      badge.dir = 'ltr';
+      title.append(badge);
+    }
+    row.append(timeLabel(timestamp(update)), title, make('p', update.body));
+    if (update.url) {
+      const link = make('a', 'لینک گزارش ↗', 'external');
+      externalLink(link, update.url);
+      row.append(link);
+    }
+    timeline.append(row);
+  }
+  $('updates').replaceChildren(timeline);
+}
+
 function renderDetail(project, updates, comments) {
   const heading = make('h1', project.title);
   const description = make('p', project.description, 'description');
@@ -233,6 +427,8 @@ function renderDetail(project, updates, comments) {
   const actions = make('div', '', 'actions');
   const source = make('a', 'باز کردن لینک پروژه ↗', 'button primary');
   externalLink(source, project.url);
+  const guide = make('a', 'راهنمای PDF ↗', 'button secondary');
+  externalLink(guide, guideUrl(project.guide_path));
   const share = make('button', 'کپی لینک صفحه', 'button secondary');
   share.addEventListener('click', async () => {
     try {
@@ -242,7 +438,7 @@ function renderDetail(project, updates, comments) {
       setMessage('alert', 'لینک صفحه را از نوار آدرس کپی کنید.');
     }
   });
-  actions.append(source, share);
+  actions.append(source, guide, share);
   $('project-header').replaceChildren(heading, description, actions);
   const updateLink = $('new-update');
   const updateUrl = new URL(adminUrl);
@@ -250,51 +446,14 @@ function renderDetail(project, updates, comments) {
   updateLink.href = updateUrl.href;
   updateLink.hidden = !canManage(project);
 
-  if (!updates.length) showEmpty($('updates'), 'هنوز گزارشی ثبت نشده است.');
-  else $('updates').replaceChildren(...updates.map((update) => {
-    const row = make('article', '', 'entry');
-    const title = make('h3', update.title);
-    if (update.version) {
-      const badge = make('bdi', update.version, 'version');
-      badge.dir = 'ltr';
-      title.append(badge);
-    }
-    row.append(make('time', formatDate.format(new Date(update.created_at)), 'date muted'), title, make('p', update.body));
-    if (update.url) {
-      const link = make('a', 'لینک گزارش ↗', 'external');
-      externalLink(link, update.url);
-      row.append(link);
-    }
-    return row;
-  }));
-
-  const allComments = new Map(comments.map((comment) => [comment.id, comment]));
-  if (!comments.length) showEmpty($('comments'), 'هنوز نظری ثبت نشده است.');
-  else $('comments').replaceChildren(...comments.map((comment) => {
-    const row = make('article', '', 'entry');
-    row.id = 'comment-' + comment.id;
-    const meta = make('div', '', 'comment-meta');
-    meta.append(make('strong', comment.author_name === 'mofid-academy-interview' ? 'مدیر' : comment.author_name), make('time', formatDate.format(new Date(comment.created_at)), 'date muted'));
-    row.append(meta);
-    const replied = allComments.get(comment.parent_id);
-    if (replied) {
-      const target = make('a', 'در پاسخ به ' + (replied.author_name === 'mofid-academy-interview' ? 'مدیر' : replied.author_name), 'reply-to');
-      target.href = '#comment-' + replied.id;
-      row.append(target);
-    }
-    row.append(make('p', comment.body));
-    const reply = make('button', 'پاسخ', 'reply-link');
-    reply.type = 'button';
-    reply.addEventListener('click', () => {
-      parent = comment.id;
-      $('comment-label').textContent = 'پاسخ به ' + (comment.author_name === 'mofid-academy-interview' ? 'مدیر' : comment.author_name);
-      $('cancel-reply').hidden = false;
-      const nameField = $('comment-name');
-      (nameField.value.trim() ? $('comment-body') : nameField).focus();
-    });
-    row.append(reply);
-    return row;
-  }));
+  renderUpdates(updates);
+  renderDiscussion($('comments'), comments, (comment) => {
+    parent = comment.id;
+    $('comment-label').textContent = 'پاسخ به ' + commentName(comment);
+    $('cancel-reply').hidden = false;
+    const nameField = $('comment-name');
+    (nameField.value.trim() ? $('comment-body') : nameField).focus();
+  });
 }
 
 async function render() {
@@ -306,9 +465,10 @@ async function render() {
   $('account-name').textContent = user ? name() : '';
   $('sign-out').hidden = !client || !user;
   if (isAdminPage) {
-    const projects = member && !recoveringAdmin ? await read('ai_projects', readFields) : [];
+    const projects = user && !recoveringAdmin ? await read('ai_projects', readFields) : [];
     if (version !== routeVersion) return;
-    renderManage(projects);
+    await renderManage(projects, version, id);
+    if (version !== routeVersion) return;
     const selected = id && projects.find((project) => project.id === id && canManage(project));
     if (selected) {
       url.searchParams.delete('project');
@@ -345,8 +505,8 @@ async function render() {
   }
   const project = active;
   const [updates, comments] = await Promise.all([
-    read('ai_updates', 'id,project_id,title,body,url,created_at,version', id),
-    read('ai_comments', 'id,project_id,parent_id,body,author_name,created_at', id),
+    read('ai_updates', 'id,project_id,title,body,url,created_at,announced_at,version', id),
+    read('ai_comments', commentFields, id),
   ]);
   if (version !== routeVersion) return;
   document.title = project.title + ' | آکادمی مفید';
@@ -361,22 +521,30 @@ function showFailure() {
 }
 
 function openEditor(kind, project) {
-  if (!member || recoveringAdmin) return;
-  if (kind === 'update' && (!project || !canManage(project))) return;
+  if (recoveringAdmin || (kind === 'project' ? !member : !canManage(project))) return;
+  const isUpdate = kind === 'update';
   mode = kind;
   editorProject = project;
   $('editor-form').reset();
   setMessage('editor-error', '');
-  $('editor-title').textContent = kind === 'project' ? 'ثبت پروژه' : 'ثبت نسخه';
-  $('body-label').textContent = kind === 'project' ? 'توضیح پروژه' : 'تغییرات نسخه';
-  $('url-label').textContent = kind === 'project' ? 'لینک پروژه' : 'لینک نسخه (اختیاری)';
-  $('version-field').hidden = kind === 'project';
-  $('entry-version').required = kind === 'update';
-  $('entry-url').required = kind === 'project';
+  $('editor-title').textContent = { project: 'ثبت پروژه', edit: 'ویرایش پروژه', update: 'ثبت نسخه' }[kind];
+  $('editor-submit').textContent = kind === 'edit' ? 'ذخیرهٔ تغییرات' : 'انتشار';
+  $('body-label').textContent = isUpdate ? 'تغییرات نسخه' : 'توضیح پروژه';
+  $('url-label').textContent = isUpdate ? 'لینک نسخه (اختیاری)' : 'لینک پروژه';
+  $('version-field').hidden = !isUpdate;
+  $('entry-version').required = isUpdate;
+  $('entry-url').required = !isUpdate;
+  if (kind === 'edit') {
+    $('entry-title').value = project.title;
+    $('entry-body').value = project.description;
+    $('entry-url').value = project.url;
+  }
   $('editor').showModal();
 }
 
 $('new-project')?.addEventListener('click', () => openEditor('project'));
+$('edit-project')?.addEventListener('click', () => openEditor('edit', managedProject));
+$('publish-version')?.addEventListener('click', () => openEditor('update', managedProject));
 $('close-editor')?.addEventListener('click', () => $('editor').close());
 $('cancel-reply')?.addEventListener('click', resetReply);
 $('project-header')?.setAttribute('aria-live', 'polite');
@@ -390,8 +558,14 @@ $('editor-form')?.addEventListener('submit', async (event) => {
   const release = values.get('version').trim();
   const rawUrl = values.get('url').trim();
   const url = safeLink(rawUrl) || null;
-  if (!title || !body || (mode === 'project' && !url) || (mode === 'update' && !release) || (rawUrl && !url)) {
+  const announcement = values.get('announcement');
+  const announcedAt = announcement ? new Date(announcement) : null;
+  if (!title || !body || (mode !== 'update' && !url) || (mode === 'update' && !release) || (rawUrl && !url)) {
     setMessage('editor-error', 'عنوان، توضیح و لینک را بررسی کنید.');
+    return;
+  }
+  if (announcedAt && Number.isNaN(announcedAt.getTime())) {
+    setMessage('editor-error', 'تاریخ و ساعت را بررسی کنید.');
     return;
   }
   submit.disabled = true;
@@ -399,12 +573,19 @@ $('editor-form')?.addEventListener('submit', async (event) => {
     if (mode === 'project') {
       const id = await publish('ai_projects', { title, description: body, url });
       location.assign(projectUrl(id));
-    } else {
-      await publish('ai_updates', { title, body, url, version: release, project_id: editorProject.id });
-      $('editor').close();
-      await render();
-      setMessage('manage-note', 'نسخه منتشر شد.');
+      return;
     }
+    if (mode === 'edit') {
+      await saveProject(editorProject.id, { title, description: body, url });
+    } else {
+      await publish('ai_updates', {
+        title, body, url, version: release, project_id: editorProject.id,
+        announced_at: announcedAt ? announcedAt.toISOString() : null,
+      });
+    }
+    $('editor').close();
+    await render();
+    setMessage('manage-note', mode === 'edit' ? 'تغییرات پروژه ذخیره شد.' : 'نسخه منتشر شد.');
   } catch (error) {
     if (!$('editor').open) showFailure();
     else if (error.message === 'ai_version_duplicate' || error.code === '23505') setMessage('editor-error', 'این شمارهٔ نسخه قبلاً ثبت شده است.');
@@ -413,6 +594,147 @@ $('editor-form')?.addEventListener('submit', async (event) => {
     submit.disabled = false;
   }
 });
+
+$('guide-upload')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const project = managedProject;
+  const file = $('guide-file').files[0];
+  if (!client || !canManage(project) || !file) return;
+  const button = event.submitter;
+  const previous = project.guide_path || null;
+  const path = project.id + '/' + crypto.randomUUID() + '.pdf';
+  const bucket = client.storage.from(guideBucket);
+  button.disabled = true;
+  setMessage('guide-status', 'در حال بارگذاری…');
+  try {
+    if (!(await file.slice(0, 1024).text()).includes('%PDF-')) {
+      if (managedProjectId === project.id) setMessage('guide-status', 'یک فایل PDF معتبر انتخاب کنید.');
+      return;
+    }
+    const { error } = await bucket.upload(path, file, { contentType: 'application/pdf', upsert: false });
+    if (error) throw error;
+    try {
+      await saveProject(project.id, { guide_path: path }, previous);
+    } catch (error) {
+      await bucket.remove([path]).catch(() => {});
+      throw error;
+    }
+    if (previous) await bucket.remove([previous]).catch(() => {});
+    if (managedProjectId === project.id) {
+      $('guide-upload').reset();
+      await render();
+      if (managedProjectId === project.id) setMessage('guide-status', 'راهنمای PDF منتشر شد.');
+    }
+  } catch (error) {
+    if (managedProjectId === project.id) {
+      const message = error.message === 'ai_project_changed'
+        ? 'راهنما تغییر کرده است. پروژه را دوباره باز کنید و تلاش کنید.'
+        : 'بارگذاری راهنما انجام نشد. دوباره تلاش کنید.';
+      setMessage('guide-status', message);
+    }
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('assign-editor')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const project = managedProject;
+  if (!admin || !client || !project) return;
+  const editorName = $('editor-name');
+  editorName.value = editorName.value.trim();
+  if (!event.currentTarget.reportValidity()) return;
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const { error } = await client.rpc('ai_assign_project_editor', {
+      p_project_id: project.id,
+      p_email: $('editor-email').value.trim(),
+      p_name: editorName.value,
+    });
+    if (error) throw error;
+    if (managedProjectId === project.id) {
+      $('assign-editor').reset();
+      await render();
+      if (managedProjectId === project.id) setMessage('access-status', 'دسترسی همکار ثبت شد.');
+    }
+  } catch (error) {
+    if (managedProjectId === project.id) {
+      const messages = {
+        ai_editor_not_found: 'همکار باید یک‌بار با این ایمیل وارد سایت شود.',
+        ai_editor_ambiguous: 'با این ایمیل چند حساب پیدا شد.',
+      };
+      setMessage('access-status', messages[error.message] || 'ثبت دسترسی انجام نشد.');
+    }
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function revokeEditor(projectId, userId, button) {
+  if (!admin || !client) return;
+  button.disabled = true;
+  try {
+    const { error } = await client.from('ai_project_editors').delete().eq('project_id', projectId).eq('user_id', userId);
+    if (error) throw error;
+    if (managedProjectId === projectId) await render();
+  } catch {
+    if (managedProjectId === projectId) setMessage('access-status', 'لغو دسترسی انجام نشد.');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$('cancel-staff-reply')?.addEventListener('click', resetStaffReply);
+$('staff-reply-form')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const project = managedProject;
+  const target = staffReplyTarget;
+  if (!canManage(project) || !target) return;
+  const field = $('staff-reply-body');
+  field.value = field.value.trim();
+  if (!event.currentTarget.reportValidity()) return;
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const authorName = projectAccess.get(project.id) || (name() === 'کاربر' && admin ? 'مدیر' : name());
+    await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value });
+    if (managedProjectId === project.id) {
+      resetStaffReply();
+      await render();
+      if (managedProjectId === project.id) setMessage('discussion-status', 'پاسخ رسمی ثبت شد.');
+    }
+  } catch {
+    if (managedProjectId === project.id) setMessage('discussion-status', 'ثبت پاسخ انجام نشد.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function removeComment(comment, button) {
+  if (!admin || !confirm('این نظر حذف شود؟ پاسخ‌های آن باقی می‌مانند.')) return;
+  button.disabled = true;
+  try {
+    if (client) {
+      const { error } = await client.rpc('ai_remove_project_comment', { p_comment_id: comment.id });
+      if (error) throw error;
+    } else {
+      reloadDemo();
+      const entry = lists.ai_comments.find((row) => row.id === comment.id);
+      if (entry) entry.deleted_at = new Date().toISOString();
+      saveDemo();
+    }
+    if (managedProjectId === comment.project_id) {
+      if (staffReplyTarget === comment.id) resetStaffReply();
+      await render();
+      if (managedProjectId === comment.project_id) setMessage('discussion-status', 'نظر حذف شد.');
+    }
+  } catch {
+    if (managedProjectId === comment.project_id) setMessage('discussion-status', 'حذف نظر انجام نشد.');
+  } finally {
+    button.disabled = false;
+  }
+}
 
 $('comment-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -460,6 +782,23 @@ async function signIn() {
 }
 
 $('sign-in')?.addEventListener('click', signIn);
+
+async function loadAccess(account) {
+  user = account;
+  member = false;
+  admin = false;
+  projectAccess = new Map();
+  if (!user) return;
+  const [membership, assignments] = await Promise.all([
+    client.from('ai_members').select('role').eq('user_id', user.id).maybeSingle(),
+    client.from('ai_project_editors').select('project_id,display_name').eq('user_id', user.id),
+  ]);
+  if (membership.error || assignments.error) throw membership.error || assignments.error;
+  member = Boolean(membership.data);
+  admin = membership.data?.role === 'admin';
+  projectAccess = new Map(assignments.data.map((assignment) => [assignment.project_id, assignment.display_name]));
+}
+
 $('admin-login')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const field = $('admin-password');
@@ -471,14 +810,7 @@ $('admin-login')?.addEventListener('submit', async (event) => {
       email: $('admin-email').value.trim(), password,
     });
     if (error || !data.user) throw error || new Error('Missing user');
-    const result = await client.from('ai_members').select('role').eq('user_id', data.user.id).maybeSingle();
-    if (result.error || result.data?.role !== 'admin') {
-      await client.auth.signOut({ scope: 'local' });
-      throw result.error || new Error('Admin role required');
-    }
-    user = data.user;
-    member = true;
-    admin = true;
+    await loadAccess(data.user);
     await render().catch(showFailure);
   } catch {
     setMessage('manage-note', 'ورود انجام نشد. رمز مدیریت را بررسی کنید.');
@@ -545,7 +877,7 @@ async function start() {
           location.replace(adminUrl.href);
         } else if (admin && user?.id === session.user.id) {
           recoveringAdmin = true;
-          renderManage([]);
+          render().catch(showFailure);
         }
       }
     });
@@ -558,12 +890,8 @@ async function start() {
     githubEnabled = settings?.external?.github === true;
     const { data, error } = session;
     if (error) throw error;
-    user = data.session?.user;
+    await loadAccess(data.session?.user);
     if (user) {
-      const result = await client.from('ai_members').select('role').eq('user_id', user.id).maybeSingle();
-      if (result.error) throw result.error;
-      member = Boolean(result.data);
-      admin = result.data?.role === 'admin';
       recoveringAdmin = isAdminPage && admin && sessionStorage.getItem(recoveryKey) === user.id;
       const destination = !isAdminPage && sessionStorage.getItem('mofid-ai-project-after-login');
       if (destination) {
@@ -596,8 +924,7 @@ function applyTheme(dark) {
 function applyPageTheme(projectPage) {
   document.body.classList.toggle('project-page', projectPage);
   themeKey = isAdminPage ? 'mofid-ai-theme' : projectPage ? 'mofid-ai-project-theme' : 'mofid-ai-home-theme';
-  const initialTheme = isAdminPage ? 'dark' : 'light';
-  applyTheme((localStorage.getItem(themeKey) || initialTheme) === 'dark');
+  applyTheme((localStorage.getItem(themeKey) || 'light') === 'dark');
 }
 
 const query = new URLSearchParams(location.search);
