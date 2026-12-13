@@ -10,9 +10,13 @@ const connected = Boolean(configuration.url && configuration.publishableKey);
 const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
-const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path';
+const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path,status_report_path';
 const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role';
-const guideBucket = 'ai-project-guides';
+const projectPdfBucket = 'ai-project-guides';
+const projectPdfs = [
+  { id: 'guide', column: 'guide_path', title: 'راهنمای PDF' },
+  { id: 'report', column: 'status_report_path', title: 'گزارش وضعیت' },
+];
 const projectLogos = new Map([
   ['7cf93482-53c2-48b5-aced-5fb29a8119c8', 'ai-workflow.webp'],
   ['56471809-ecf7-463c-8b34-ae5be4498720', 'ai-service-center.webp'],
@@ -65,7 +69,10 @@ function safeLink(value) {
 function externalLink(node, value) {
   const href = safeLink(value);
   node.hidden = !href;
-  if (!href) return;
+  if (!href) {
+    node.removeAttribute('href');
+    return;
+  }
   node.href = href;
   node.target = '_blank';
   node.rel = 'noopener noreferrer';
@@ -168,11 +175,11 @@ function canManage(project) {
     (admin || project.author_id === user.id || projectAccess.has(project.id)));
 }
 
-function guideUrl(path) {
-  return client && path ? client.storage.from(guideBucket).getPublicUrl(path).data.publicUrl : '';
+function projectPdfUrl(path) {
+  return client && path ? client.storage.from(projectPdfBucket).getPublicUrl(path).data.publicUrl : '';
 }
 
-async function saveProject(id, fields, previousGuide) {
+async function saveProject(id, fields, previousPdf) {
   if (demo) {
     reloadDemo();
     const project = lists.ai_projects.find((row) => row.id === id);
@@ -182,8 +189,9 @@ async function saveProject(id, fields, previousGuide) {
     return;
   }
   let update = client.from('ai_projects').update(fields).eq('id', id);
-  if (previousGuide !== undefined) {
-    update = previousGuide === null ? update.is('guide_path', null) : update.eq('guide_path', previousGuide);
+  if (previousPdf) {
+    const { column, path } = previousPdf;
+    update = path === null ? update.is(column, null) : update.eq(column, path);
   }
   const { data, error } = await update.select('id').maybeSingle();
   if (error || !data) throw error || new Error('ai_project_changed');
@@ -287,17 +295,23 @@ async function renderManage(projects, version, requestedId) {
   }));
   if (switched) {
     resetStaffReply();
-    $('guide-upload').reset();
     $('assign-editor').reset();
     syncEditorFields();
     $('project-editors').replaceChildren();
     $('managed-comments').replaceChildren();
-    ['guide-status', 'access-status', 'discussion-status'].forEach((id) => setMessage(id, ''));
+    ['access-status', 'discussion-status'].forEach((id) => setMessage(id, ''));
   }
   $('managed-title').textContent = nextProject.title;
   $('managed-public-link').href = projectUrl(nextProject.id);
-  $('guide-upload').hidden = !client;
-  externalLink($('managed-guide'), guideUrl(nextProject.guide_path));
+  for (const { id, column } of projectPdfs) {
+    const form = $(id + '-upload');
+    form.hidden = !client;
+    if (switched) {
+      form.reset();
+      setMessage(id + '-status', '');
+    }
+    externalLink($('managed-' + id), projectPdfUrl(nextProject[column]));
+  }
   $('editor-access').hidden = !client || !admin;
   const [comments, editors] = await Promise.all([
     read('ai_comments', commentFields, nextProject.id),
@@ -474,8 +488,12 @@ function renderDetail(project, updates, comments) {
   const actions = make('div', '', 'actions');
   const source = make('a', 'باز کردن لینک پروژه ↗', 'button primary');
   externalLink(source, project.url);
-  const guide = make('a', 'راهنمای PDF ↗', 'button secondary');
-  externalLink(guide, guideUrl(project.guide_path));
+  actions.append(source);
+  for (const { column, title } of projectPdfs) {
+    const link = make('a', title + ' ↗', 'button secondary');
+    externalLink(link, projectPdfUrl(project[column]));
+    actions.append(link);
+  }
   const share = make('button', 'کپی لینک صفحه', 'button secondary');
   share.addEventListener('click', async () => {
     try {
@@ -485,7 +503,7 @@ function renderDetail(project, updates, comments) {
       setMessage('alert', 'لینک صفحه را از نوار آدرس کپی کنید.');
     }
   });
-  actions.append(source, guide, share);
+  actions.append(share);
   $('project-header').replaceChildren(heading, description, actions);
   const updateLink = $('new-update');
   const updateUrl = new URL(adminUrl);
@@ -641,47 +659,52 @@ $('editor-form')?.addEventListener('submit', async (event) => {
   }
 });
 
-$('guide-upload')?.addEventListener('submit', async (event) => {
+async function uploadProjectPdf(event, { id, column, title }) {
   event.preventDefault();
-  const project = managedProject;
-  const file = $('guide-file').files[0];
-  if (!client || !canManage(project) || !file) return;
+  const form = event.currentTarget;
   const button = event.submitter;
-  const previous = project.guide_path || null;
+  const project = managedProject;
+  const input = $(id + '-file');
+  const file = input.files[0];
+  if (!client || !canManage(project) || !file || !button || button.disabled) return;
+  const status = id + '-status';
+  const previous = project[column] ?? null;
   const path = project.id + '/' + crypto.randomUUID() + '.pdf';
-  const bucket = client.storage.from(guideBucket);
+  const bucket = client.storage.from(projectPdfBucket);
   button.disabled = true;
-  setMessage('guide-status', 'در حال بارگذاری…');
+  setMessage(status, 'در حال بارگذاری…');
   try {
     if (!(await file.slice(0, 1024).text()).includes('%PDF-')) {
-      if (managedProjectId === project.id) setMessage('guide-status', 'یک فایل PDF معتبر انتخاب کنید.');
+      if (managedProjectId === project.id) setMessage(status, 'یک فایل PDF معتبر انتخاب کنید.');
       return;
     }
     const { error } = await bucket.upload(path, file, { contentType: 'application/pdf', upsert: false });
     if (error) throw error;
     try {
-      await saveProject(project.id, { guide_path: path }, previous);
+      await saveProject(project.id, { [column]: path }, { column, path: previous });
     } catch (error) {
       await bucket.remove([path]).catch(() => {});
       throw error;
     }
     if (previous) await bucket.remove([previous]).catch(() => {});
     if (managedProjectId === project.id) {
-      $('guide-upload').reset();
-      await render();
-      if (managedProjectId === project.id) setMessage('guide-status', 'راهنمای PDF منتشر شد.');
+      if (input.files[0] === file) form.reset();
+      await render().catch(showFailure);
+      if (managedProjectId === project.id) setMessage(status, title + ' منتشر شد.');
     }
   } catch (error) {
     if (managedProjectId === project.id) {
       const message = error.message === 'ai_project_changed'
-        ? 'راهنما تغییر کرده است. پروژه را دوباره باز کنید و تلاش کنید.'
-        : 'بارگذاری راهنما انجام نشد. دوباره تلاش کنید.';
-      setMessage('guide-status', message);
+        ? 'فایل تغییر کرده است. پروژه را دوباره باز کنید و تلاش کنید.'
+        : 'بارگذاری فایل انجام نشد. دوباره تلاش کنید.';
+      setMessage(status, message);
     }
   } finally {
     button.disabled = false;
   }
-});
+}
+
+for (const pdf of projectPdfs) $(pdf.id + '-upload')?.addEventListener('submit', (event) => uploadProjectPdf(event, pdf));
 
 $('editor-account')?.addEventListener('change', syncEditorFields);
 $('assign-editor')?.addEventListener('submit', async (event) => {

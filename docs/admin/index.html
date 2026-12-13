@@ -9,7 +9,7 @@
   <title>پنل مدیریت | پروژه‌های هوش مصنوعی</title>
   <link rel="icon" href="../assets/mofid-academy-logo.webp">
   <link rel="stylesheet" href="../styles.css?v=focus-frame">
-  <script type="module" src="../app.js?v=focus-frame"></script>
+  <script type="module" src="../app.js?v=project-reports"></script>
 </head>
 <body class="projects-site" data-page="admin">
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -89,6 +89,16 @@
               <input id="guide-file" name="guide" type="file" accept=".pdf,application/pdf" required>
               <div class="actions"><button type="submit" class="button secondary">بارگذاری PDF</button></div>
               <p id="guide-status" class="notice" role="status" hidden></p>
+            </form>
+          </section>
+          <section class="panel" aria-labelledby="report-title">
+            <h3 id="report-title">گزارش وضعیت</h3>
+            <a id="managed-report" class="external" hidden>مشاهدهٔ گزارش وضعیت ↗</a>
+            <form id="report-upload">
+              <label for="report-file">فایل PDF گزارش وضعیت</label>
+              <input id="report-file" name="report" type="file" accept=".pdf,application/pdf" required>
+              <div class="actions"><button type="submit" class="button secondary">بارگذاری گزارش وضعیت</button></div>
+              <p id="report-status" class="notice" role="status" hidden></p>
             </form>
           </section>
           <section class="panel" id="editor-access" aria-labelledby="access-title" hidden>
