@@ -1,4 +1,5 @@
 import { configuration } from './config.js';
+import { staffEmail, staffName } from './staff-identity.js';
 
 const $ = (id) => document.getElementById(id);
 const isAdminPage = document.body.dataset.page === 'admin';
@@ -23,6 +24,7 @@ let client;
 let githubEnabled = false;
 let recoveringAdmin = false;
 let user;
+let staffAccount;
 let member = false;
 let admin = false;
 let projectAccess = new Map();
@@ -76,6 +78,7 @@ function projectUrl(id) {
 }
 
 function name() {
+  if (staffAccount) return staffAccount.login_name;
   const label = user?.user_metadata?.name || user?.user_metadata?.user_name;
   return label && label.toLowerCase() !== 'mofid-academy-interview' ? label.slice(0, 100) : 'کاربر';
 }
@@ -161,7 +164,8 @@ async function publish(table, entry) {
 }
 
 function canManage(project) {
-  return Boolean(project && user && (admin || project.author_id === user.id || projectAccess.has(project.id)));
+  return Boolean(project && user && !staffAccount?.must_change_password &&
+    (admin || project.author_id === user.id || projectAccess.has(project.id)));
 }
 
 function guideUrl(path) {
@@ -206,23 +210,64 @@ async function readEditors(projectId) {
   return data;
 }
 
+function syncEditorFields() {
+  const hasAccount = Boolean($('editor-account').value);
+  $('editor-by-email').hidden = hasAccount;
+  $('editor-email').disabled = hasAccount;
+  $('editor-name').disabled = hasAccount;
+}
+
+async function renderStaffDirectory(version) {
+  const { data, error } = await client.from('ai_staff_accounts')
+    .select('user_id,login_name,must_change_password').order('login_name');
+  if (version !== routeVersion) return;
+  if (error) {
+    showEmpty($('staff-accounts'), 'فهرست همکاران بارگذاری نشد.');
+    return;
+  }
+  data.sort((a, b) => a.login_name.localeCompare(b.login_name, 'fa'));
+  $('staff-count').textContent = number.format(data.length);
+  const rows = data.map((account) => {
+    const row = make('li', '', 'staff-account-row');
+    row.append(make('span', account.login_name));
+    if (account.must_change_password) row.append(make('span', 'در انتظار تغییر رمز', 'staff-password-state'));
+    return row;
+  });
+  if (!rows.length) rows.push(make('li', 'هنوز حساب همکاری ساخته نشده است.', 'empty'));
+  $('staff-accounts').replaceChildren(...rows);
+
+  const select = $('editor-account');
+  const selected = select.value;
+  const options = data.map((account) => new Option(account.login_name, account.user_id));
+  select.replaceChildren(new Option('افزودن با ایمیل', ''), ...options);
+  select.value = data.some((account) => account.user_id === selected) ? selected : '';
+  syncEditorFields();
+}
+
 async function renderManage(projects, version, requestedId) {
   const owned = projects.filter(canManage);
-  const allowed = !recoveringAdmin && (member || owned.length > 0);
+  const passwordPending = Boolean(staffAccount?.must_change_password);
+  const allowed = !recoveringAdmin && !passwordPending && (member || owned.length > 0);
+  const canAddStaff = Boolean(allowed && admin && client);
   document.body.classList.toggle('has-dashboard', allowed);
   $('dashboard').hidden = !allowed;
-  $('new-project').hidden = !member || recoveringAdmin;
-  $('admin-login').hidden = !client || allowed || recoveringAdmin;
+  $('new-project').hidden = !member || !allowed;
+  $('new-staff').hidden = !canAddStaff;
+  $('staff-directory').hidden = !canAddStaff;
+  $('staff-first-password').hidden = !passwordPending;
+  $('admin-login').hidden = !client || allowed || recoveringAdmin || passwordPending;
   $('recover-admin').hidden = $('admin-login').hidden;
   $('new-admin-password').hidden = !recoveringAdmin || !admin;
-  setMessage('manage-note', !allowed && !recoveringAdmin && user ? 'برای این حساب دسترسی مدیریت پروژه ثبت نشده است.' : '');
+  setMessage('manage-note', !allowed && !recoveringAdmin && !passwordPending && user ? 'برای این حساب دسترسی مدیریت پروژه ثبت نشده است.' : '');
   const nextProject = owned.find((project) => project.id === (requestedId || managedProjectId)) || owned[0];
   $('managed-count').textContent = number.format(owned.length);
   const workspace = $('project-workspace');
   workspace.hidden = !allowed || !nextProject;
   if (!allowed) return;
+  const directory = canAddStaff ? renderStaffDirectory(version) : null;
   if (!nextProject) {
     showEmpty($('managed-projects'), 'هنوز پروژه‌ای در پنل شما ثبت نشده است.');
+    await directory;
     return;
   }
   const switched = managedProject?.id !== nextProject.id;
@@ -244,6 +289,7 @@ async function renderManage(projects, version, requestedId) {
     resetStaffReply();
     $('guide-upload').reset();
     $('assign-editor').reset();
+    syncEditorFields();
     $('project-editors').replaceChildren();
     $('managed-comments').replaceChildren();
     ['guide-status', 'access-status', 'discussion-status'].forEach((id) => setMessage(id, ''));
@@ -256,6 +302,7 @@ async function renderManage(projects, version, requestedId) {
   const [comments, editors] = await Promise.all([
     read('ai_comments', commentFields, nextProject.id),
     readEditors(nextProject.id),
+    directory,
   ]);
   if (version !== routeVersion) return;
   renderDiscussion($('managed-comments'), comments, openStaffReply, admin ? removeComment : null);
@@ -465,7 +512,7 @@ async function render() {
   $('account-name').textContent = user ? name() : '';
   $('sign-out').hidden = !client || !user;
   if (isAdminPage) {
-    const projects = user && !recoveringAdmin ? await read('ai_projects', readFields) : [];
+    const projects = user && !recoveringAdmin && !staffAccount?.must_change_password ? await read('ai_projects', readFields) : [];
     if (version !== routeVersion) return;
     await renderManage(projects, version, id);
     if (version !== routeVersion) return;
@@ -521,7 +568,7 @@ function showFailure() {
 }
 
 function openEditor(kind, project) {
-  if (recoveringAdmin || (kind === 'project' ? !member : !canManage(project))) return;
+  if (recoveringAdmin || staffAccount?.must_change_password || (kind === 'project' ? !member : !canManage(project))) return;
   const isUpdate = kind === 'update';
   mode = kind;
   editorProject = project;
@@ -637,31 +684,36 @@ $('guide-upload')?.addEventListener('submit', async (event) => {
   }
 });
 
+$('editor-account')?.addEventListener('change', syncEditorFields);
 $('assign-editor')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const project = managedProject;
   if (!admin || !client || !project) return;
+  const accountId = $('editor-account').value;
   const editorName = $('editor-name');
   editorName.value = editorName.value.trim();
   if (!event.currentTarget.reportValidity()) return;
   const button = event.submitter;
   button.disabled = true;
   try {
-    const { error } = await client.rpc('ai_assign_project_editor', {
-      p_project_id: project.id,
-      p_email: $('editor-email').value.trim(),
-      p_name: editorName.value,
-    });
+    const { error } = accountId
+      ? await client.rpc('ai_assign_staff_editor', { p_project_id: project.id, p_staff_id: accountId })
+      : await client.rpc('ai_assign_project_editor', {
+        p_project_id: project.id,
+        p_email: $('editor-email').value.trim(),
+        p_name: editorName.value,
+      });
     if (error) throw error;
     if (managedProjectId === project.id) {
       $('assign-editor').reset();
+      syncEditorFields();
       await render();
       if (managedProjectId === project.id) setMessage('access-status', 'دسترسی همکار ثبت شد.');
     }
   } catch (error) {
     if (managedProjectId === project.id) {
       const messages = {
-        ai_editor_not_found: 'همکار باید یک‌بار با این ایمیل وارد سایت شود.',
+        ai_editor_not_found: accountId ? 'حساب همکار پیدا نشد.' : 'همکار باید یک‌بار با این ایمیل وارد سایت شود.',
         ai_editor_ambiguous: 'با این ایمیل چند حساب پیدا شد.',
       };
       setMessage('access-status', messages[error.message] || 'ثبت دسترسی انجام نشد.');
@@ -785,15 +837,18 @@ $('sign-in')?.addEventListener('click', signIn);
 
 async function loadAccess(account) {
   user = account;
+  staffAccount = null;
   member = false;
   admin = false;
   projectAccess = new Map();
   if (!user) return;
-  const [membership, assignments] = await Promise.all([
+  const [membership, assignments, staff] = await Promise.all([
     client.from('ai_members').select('role').eq('user_id', user.id).maybeSingle(),
     client.from('ai_project_editors').select('project_id,display_name').eq('user_id', user.id),
+    client.from('ai_staff_accounts').select('login_name,must_change_password').eq('user_id', user.id).maybeSingle(),
   ]);
-  if (membership.error || assignments.error) throw membership.error || assignments.error;
+  if (membership.error || assignments.error || staff.error) throw membership.error || assignments.error || staff.error;
+  staffAccount = staff.data;
   member = Boolean(membership.data);
   admin = membership.data?.role === 'admin';
   projectAccess = new Map(assignments.data.map((assignment) => [assignment.project_id, assignment.display_name]));
@@ -801,19 +856,25 @@ async function loadAccess(account) {
 
 $('admin-login')?.addEventListener('submit', async (event) => {
   event.preventDefault();
+  const identity = $('admin-email').value.trim();
+  const key = staffName(identity).key;
+  if (!key) {
+    setMessage('manage-note', 'نام فارسی یا ایمیل ورود را بنویسید.');
+    return;
+  }
   const field = $('admin-password');
   const password = field.value;
   field.value = '';
   event.submitter.disabled = true;
   try {
     const { data, error } = await client.auth.signInWithPassword({
-      email: $('admin-email').value.trim(), password,
+      email: identity.includes('@') ? identity : await staffEmail(key), password,
     });
     if (error || !data.user) throw error || new Error('Missing user');
     await loadAccess(data.user);
     await render().catch(showFailure);
   } catch {
-    setMessage('manage-note', 'ورود انجام نشد. رمز مدیریت را بررسی کنید.');
+    setMessage('manage-note', 'ورود انجام نشد. نام یا ایمیل و رمز ورود را بررسی کنید.');
   } finally {
     event.submitter.disabled = false;
   }
@@ -821,14 +882,114 @@ $('admin-login')?.addEventListener('submit', async (event) => {
 
 $('recover-admin')?.addEventListener('click', async (event) => {
   const button = event.currentTarget;
-  const email = $('admin-email');
-  if (!email.reportValidity()) return;
+  const field = $('admin-email');
+  const email = field.value.trim();
+  if (!email.includes('@')) {
+    setMessage('manage-note', 'ایمیل ورود مدیر را بنویسید.');
+    field.focus();
+    return;
+  }
   button.disabled = true;
   try {
-    const { error } = await client.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: projectUrl() });
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: projectUrl() });
     setMessage('manage-note', error ? 'ارسال ایمیل انجام نشد. کمی بعد دوباره تلاش کنید.' : 'لینک تغییر رمز به ایمیل مدیر ارسال شد. لینک را در همین مرورگر باز کنید.');
   } catch {
     setMessage('manage-note', 'ارتباط با سامانه برقرار نشد.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('staff-first-password')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!staffAccount?.must_change_password) return;
+  const form = event.currentTarget;
+  const button = event.submitter;
+  const password = $('staff-new-password').value;
+  if (password !== $('staff-repeat-password').value) {
+    setMessage('staff-password-status', 'دو رمز واردشده یکسان نیستند.');
+    $('staff-repeat-password').focus();
+    return;
+  }
+  if (new TextEncoder().encode(password).length > 72) {
+    setMessage('staff-password-status', 'رمز کوتاه‌تری انتخاب کنید.');
+    return;
+  }
+  button.disabled = true;
+  setMessage('staff-password-status', '');
+  try {
+    const { error } = await client.auth.updateUser({ password });
+    if (error && error.code !== 'same_password') throw error;
+    const { data: finished, error: setupError } = await client.rpc('ai_finish_staff_password');
+    if (setupError) throw setupError;
+    if (!finished) {
+      setMessage('staff-password-status', 'رمز تازه باید با رمز اولیه فرق داشته باشد.');
+      return;
+    }
+    form.reset();
+    await loadAccess(user);
+    await render();
+    setMessage('manage-note', 'رمز جدید ذخیره شد.');
+  } catch (error) {
+    setMessage('staff-password-status', error.code === 'weak_password'
+      ? 'رمز قوی‌تری انتخاب کنید.'
+      : 'تغییر رمز کامل نشد. دوباره تلاش کنید.');
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('new-staff')?.addEventListener('click', () => {
+  $('staff-account-form').reset();
+  setMessage('staff-account-status', '');
+  $('staff-account-dialog').showModal();
+});
+$('close-staff-account')?.addEventListener('click', () => $('staff-account-dialog').close());
+$('staff-account-form')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!client || !admin || recoveringAdmin || staffAccount?.must_change_password) return;
+  const dialog = $('staff-account-dialog');
+  const form = event.currentTarget;
+  const button = event.submitter;
+  const { name: fullName, key } = staffName($('staff-login-name').value);
+  const password = $('staff-initial-password').value;
+  if (!/\p{L}/u.test(key) || fullName.includes('@')) {
+    setMessage('staff-account-status', 'نام کامل همکار را بنویسید.');
+    return;
+  }
+  if (new TextEncoder().encode(password).length > 72) {
+    setMessage('staff-account-status', 'رمز اولیهٔ کوتاه‌تری انتخاب کنید.');
+    return;
+  }
+  button.disabled = true;
+  setMessage('staff-account-status', '');
+  try {
+    const { data, error } = await client.functions.invoke('ai-project-staff', {
+      body: { action: 'create', name: fullName, password },
+    });
+    if (error) {
+      const problem = await error.context?.json().catch(() => null);
+      const messages = {
+        invalid_staff_name: 'نام کامل همکار را بررسی کنید.',
+        invalid_staff_password: 'رمز اولیهٔ دیگری با دست‌کم ۸ نویسه انتخاب کنید.',
+        staff_alias_unavailable: 'این نام ورود در دسترس نیست.',
+      };
+      setMessage('staff-account-status', messages[problem?.error] || 'ساخت حساب انجام نشد. دوباره تلاش کنید.');
+      return;
+    }
+    if (data?.state === 'exists') {
+      setMessage('staff-account-status', 'برای این نام از قبل حساب ساخته شده است.');
+      return;
+    }
+    if (data?.state !== 'created') throw new Error('Staff account was not created');
+    form.reset();
+    dialog.close();
+    $('staff-directory').open = true;
+    await render();
+    setMessage('manage-note', 'حساب ' + fullName + ' ساخته شد.');
+  } catch {
+    if (dialog.open) setMessage('staff-account-status', 'ساخت حساب انجام نشد. دوباره تلاش کنید.');
+    else showFailure();
   } finally {
     button.disabled = false;
   }

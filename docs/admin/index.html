@@ -8,8 +8,8 @@
   <meta name="robots" content="noindex">
   <title>پنل مدیریت | پروژه‌های هوش مصنوعی</title>
   <link rel="icon" href="../assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="../styles.css?v=project-dashboard">
-  <script type="module" src="../app.js?v=project-dashboard"></script>
+  <link rel="stylesheet" href="../styles.css?v=staff-login">
+  <script type="module" src="../app.js?v=staff-login"></script>
 </head>
 <body class="projects-site" data-page="admin">
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -29,14 +29,17 @@
   <main id="main" class="admin-wrap stage admin-stage glass">
     <div class="dashboard-title">
       <h1>پنل مدیریت</h1>
-      <button id="new-project" class="button primary" hidden>＋ ثبت پروژه</button>
+      <div class="actions">
+        <button id="new-staff" type="button" class="button secondary" hidden>＋ افزودن نفر</button>
+        <button id="new-project" type="button" class="button primary" hidden>＋ ثبت پروژه</button>
+      </div>
     </div>
     <p id="mode" class="notice" hidden></p>
     <p id="alert" class="notice error" role="alert" hidden></p>
     <form id="admin-login" hidden>
-      <label for="admin-email">ایمیل مدیر</label>
-      <input id="admin-email" type="email" autocomplete="username" dir="ltr" required>
-      <label for="admin-password">رمز مدیریت</label>
+      <label for="admin-email">نام فارسی یا ایمیل ورود</label>
+      <input id="admin-email" type="text" autocomplete="username" dir="auto" maxlength="254" required>
+      <label for="admin-password">رمز ورود</label>
       <input id="admin-password" type="password" autocomplete="current-password" dir="ltr" required>
       <div class="actions"><button type="submit" class="button primary">ورود به پنل</button></div>
     </form>
@@ -46,7 +49,20 @@
       <input id="replacement-password" type="password" autocomplete="new-password" minlength="8" required>
       <div class="actions"><button type="submit" class="button primary">ذخیرهٔ رمز جدید</button></div>
     </form>
+    <form id="staff-first-password" aria-labelledby="staff-password-heading" hidden>
+      <h2 id="staff-password-heading">تغییر رمز در اولین ورود</h2>
+      <label for="staff-new-password">رمز جدید</label>
+      <input id="staff-new-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+      <label for="staff-repeat-password">تکرار رمز جدید</label>
+      <input id="staff-repeat-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+      <div class="actions"><button type="submit" class="button primary">ذخیرهٔ رمز و ورود</button></div>
+      <p id="staff-password-status" class="notice error" role="alert" hidden></p>
+    </form>
     <p id="manage-note" class="notice" role="status" hidden></p>
+    <details id="staff-directory" class="panel staff-directory" hidden>
+      <summary>حساب‌های همکاران <span id="staff-count" class="count"></span></summary>
+      <ul id="staff-accounts" class="staff-accounts"></ul>
+    </details>
     <div class="dashboard-grid" id="dashboard" hidden>
       <aside class="panel dashboard-sidebar" aria-labelledby="dashboard-projects-heading">
         <div class="section-top compact">
@@ -78,10 +94,14 @@
           <section class="panel" id="editor-access" aria-labelledby="access-title" hidden>
             <h3 id="access-title">دسترسی همکاران</h3>
             <form id="assign-editor">
-              <label for="editor-name">نام همکار</label>
-              <input id="editor-name" name="editorName" type="text" maxlength="100" required>
-              <label for="editor-email">ایمیل ورود همکار</label>
-              <input id="editor-email" name="editorEmail" type="email" dir="ltr" required>
+              <label for="editor-account">حساب همکار</label>
+              <select id="editor-account"><option value="">افزودن با ایمیل</option></select>
+              <div id="editor-by-email">
+                <label for="editor-name">نام همکار</label>
+                <input id="editor-name" name="editorName" type="text" maxlength="100" required>
+                <label for="editor-email">ایمیل ورود همکار</label>
+                <input id="editor-email" name="editorEmail" type="email" dir="ltr" required>
+              </div>
               <div class="actions"><button type="submit" class="button secondary">افزودن دسترسی</button></div>
               <p id="access-status" class="notice" role="status" hidden></p>
             </form>
@@ -104,6 +124,20 @@
       </section>
     </div>
   </main>
+  <dialog id="staff-account-dialog" aria-labelledby="staff-account-title">
+    <form id="staff-account-form">
+      <h2 id="staff-account-title">افزودن نفر</h2>
+      <label for="staff-login-name">نام فارسی</label>
+      <input id="staff-login-name" type="text" dir="auto" maxlength="100" required>
+      <label for="staff-initial-password">رمز اولیه</label>
+      <input id="staff-initial-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+      <p id="staff-account-status" class="notice error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="submit" class="button primary">ساخت حساب</button>
+        <button id="close-staff-account" type="button" class="button secondary">انصراف</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="editor-form">
       <h2 id="editor-title"></h2>
