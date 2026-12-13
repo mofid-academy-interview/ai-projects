@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#edf3ff">
   <title>AI Projects | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=project-chat">
-  <script type="module" src="./app.js?v=project-chat"></script>
+  <link rel="stylesheet" href="./styles.css?v=version-editing">
+  <script type="module" src="./app.js?v=version-editing"></script>
   <link rel="stylesheet" href="./home.css?v=detail-glow">
   <script type="module" src="./home.js?v=detail-glow"></script>
 </head>
@@ -60,8 +60,12 @@
       <a id="back" class="back" href="./">بازگشت به پروژه‌ها</a>
       <div id="project-header" class="panel project-header"></div>
       <div class="columns">
-        <section class="panel">
-          <div class="section-top compact"><h2>نسخه‌ها و گزارش‌ها</h2><a id="new-update" class="button secondary" href="./admin/" hidden>ثبت نسخه</a></div>
+        <section class="panel version-panel">
+          <header class="version-heading">
+            <span class="version-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.7 6.4M3 12V6m0 6h6m3-5v5l3 2"/></svg></span>
+            <h2>نسخه‌ها و گزارش‌ها</h2>
+            <a id="new-update" class="button secondary" href="./admin/" hidden>ثبت نسخه</a>
+          </header>
           <div id="updates"></div>
         </section>
         <section id="project-feedback" class="panel discussion-panel" aria-labelledby="discussion-heading">
@@ -88,6 +92,7 @@
                   ارسال نظر
                 </button>
               </div>
+              <canvas class="handoff-beam" aria-hidden="true"></canvas>
             </div>
           </form>
           <p id="comment-status" class="notice chat-status" role="status" hidden></p>

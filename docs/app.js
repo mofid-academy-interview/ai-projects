@@ -1,5 +1,6 @@
 import { configuration } from './config.js';
 import { staffEmail, staffName } from './staff-identity.js';
+import { mountHandoffBeam } from './handoff-beam.js';
 
 const $ = (id) => document.getElementById(id);
 const isAdminPage = document.body.dataset.page === 'admin';
@@ -12,6 +13,7 @@ const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeS
 const number = new Intl.NumberFormat('fa-IR');
 const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path,status_report_path';
 const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role';
+const versionFields = 'id,project_id,title,body,url,created_at,announced_at,version,pdf_path';
 const projectPdfBucket = 'ai-project-guides';
 const projectPdfs = [
   { id: 'guide', column: 'guide_path', title: 'راهنمای PDF' },
@@ -23,6 +25,7 @@ const projectLogos = new Map([
 ]);
 const feedbackSectionId = 'project-feedback';
 const lists = { ai_projects: [], ai_updates: [], ai_comments: [] };
+const chatBeams = new Map(Array.from(document.querySelectorAll('.chat-composer'), (form) => [form, mountHandoffBeam(form)]));
 const demoUser = { id: 'demo', user_metadata: { user_name: 'عضو نمونه' } };
 let client;
 let githubEnabled = false;
@@ -37,6 +40,7 @@ let managedProjectId;
 let staffReplyTarget;
 let active;
 let editorProject;
+let editorVersion;
 let mode;
 let parent;
 let routeVersion = 0;
@@ -138,13 +142,18 @@ async function read(table, fields, projectId) {
   return data;
 }
 
+function checkDemoVersion(projectId, release, ignoredId) {
+  const duplicate = lists.ai_updates.some((version) => version.id !== ignoredId &&
+    version.project_id === projectId && version.version?.toLowerCase() === release.toLowerCase());
+  if (duplicate) throw new Error('ai_version_duplicate');
+}
+
 function publishDemo(table, entry) {
   reloadDemo();
   if (table === 'ai_updates') {
     const project = lists.ai_projects.find((item) => item.id === entry.project_id);
     if (!project || !canManage(project)) throw new Error('Permission denied');
-    const duplicate = lists.ai_updates.some((item) => item.project_id === project.id && item.version?.toLowerCase() === entry.version.toLowerCase());
-    if (duplicate) throw new Error('ai_version_duplicate');
+    checkDemoVersion(project.id, entry.version);
   }
 
   const id = crypto.randomUUID();
@@ -173,6 +182,11 @@ async function publish(table, entry) {
 function canManage(project) {
   return Boolean(project && user && !staffAccount?.must_change_password &&
     (admin || project.author_id === user.id || projectAccess.has(project.id)));
+}
+
+function canEditVersion(project, version) {
+  return Boolean(version && canManage(project) && version.project_id === project.id &&
+    (admin || version.author_id === user.id));
 }
 
 function projectPdfUrl(path) {
@@ -209,6 +223,21 @@ async function saveProject(id, fields, previousPdf) {
   }
   const { data, error } = await update.select('id').maybeSingle();
   if (error || !data) throw error || new Error('ai_project_changed');
+}
+
+async function saveVersion(project, version, fields) {
+  if (demo) {
+    reloadDemo();
+    const current = lists.ai_updates.find((row) => row.id === version.id);
+    if (!canEditVersion(project, current) || current.updated_at !== version.updated_at) throw new Error('ai_version_changed');
+    checkDemoVersion(project.id, fields.version, version.id);
+    Object.assign(current, fields, { updated_at: new Date().toISOString() });
+    saveDemo();
+    return;
+  }
+  const { data, error } = await client.from('ai_updates').update(fields)
+    .eq('id', version.id).eq('updated_at', version.updated_at).select('id').maybeSingle();
+  if (error || !data) throw error || new Error('ai_version_changed');
 }
 
 function resetStaffReply() {
@@ -315,6 +344,8 @@ async function renderManage(projects, version, requestedId) {
     syncEditorFields();
     $('project-editors').replaceChildren();
     $('managed-comments').replaceChildren();
+    $('managed-versions').replaceChildren();
+    $('managed-version-count').hidden = true;
     ['access-status', 'discussion-status'].forEach((id) => setMessage(id, ''));
   }
   $('managed-title').textContent = nextProject.title;
@@ -329,12 +360,16 @@ async function renderManage(projects, version, requestedId) {
     externalLink($('managed-' + id), projectPdfUrl(nextProject[column]));
   }
   $('editor-access').hidden = !client || !admin;
-  const [comments, editors] = await Promise.all([
+  const [comments, editors, updates] = await Promise.all([
     read('ai_comments', commentFields, nextProject.id),
     readEditors(nextProject.id),
+    read('ai_updates', versionFields + ',author_id,updated_at', nextProject.id),
     directory,
   ]);
   if (version !== routeVersion) return;
+  renderUpdates($('managed-versions'), updates, nextProject);
+  $('managed-version-count').textContent = number.format(updates.length);
+  $('managed-version-count').hidden = !updates.length;
   renderDiscussion($('managed-comments'), comments, openStaffReply, admin ? removeComment : null);
   $('project-editors').replaceChildren(...editors.map((editor) => {
     const row = make('li', '', 'editor-row');
@@ -499,9 +534,9 @@ function showNewMessage(container, id) {
   });
 }
 
-function renderUpdates(updates) {
+function renderUpdates(container, updates, project) {
   if (!updates.length) {
-    showEmpty($('updates'), 'هنوز گزارشی ثبت نشده است.');
+    showEmpty(container, project ? 'هنوز نسخه‌ای ثبت نشده است.' : 'هنوز گزارشی ثبت نشده است.');
     return;
   }
   const timeline = make('ol', '', 'version-timeline');
@@ -521,13 +556,19 @@ function renderUpdates(updates) {
     const attachment = make('a', 'PDF نسخه ↗', 'external');
     externalLink(link, update.url);
     externalLink(attachment, projectPdfUrl(update.pdf_path));
-    if (!link.hidden || !attachment.hidden) {
-      links.append(link, attachment);
-      row.append(links);
+    if (!link.hidden) links.append(link);
+    if (!attachment.hidden) links.append(attachment);
+    if (project && canEditVersion(project, update)) {
+      const edit = make('button', 'ویرایش نسخه', 'button secondary version-edit');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', 'ویرایش نسخه ' + (update.version || update.title));
+      edit.addEventListener('click', () => openEditor('edit-version', project, update));
+      links.append(edit);
     }
+    if (links.childElementCount) row.append(links);
     timeline.append(row);
   }
-  $('updates').replaceChildren(timeline);
+  container.replaceChildren(timeline);
 }
 
 function renderDetail(project, updates, comments) {
@@ -560,7 +601,7 @@ function renderDetail(project, updates, comments) {
   updateLink.href = updateUrl.href;
   updateLink.hidden = !canManage(project);
 
-  renderUpdates(updates);
+  renderUpdates($('updates'), updates);
   renderDiscussion($('comments'), comments, (comment) => {
     if ($('comment-body').disabled) return;
     parent = comment.id;
@@ -623,7 +664,7 @@ async function render() {
   }
   const project = active;
   const [updates, comments] = await Promise.all([
-    read('ai_updates', 'id,project_id,title,body,url,created_at,announced_at,version,pdf_path', id),
+    read('ai_updates', versionFields, id),
     read('ai_comments', commentFields, id),
   ]);
   if (version !== routeVersion) return;
@@ -638,24 +679,41 @@ function showFailure() {
   setMessage('alert', 'ارتباط برقرار نشد. لطفاً دوباره تلاش کنید.');
 }
 
-function openEditor(kind, project) {
+function localDateTimeValue(value) {
+  if (!value) return '';
+  const time = new Date(value);
+  return new Date(time.getTime() - time.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function openEditor(kind, project, version) {
   if (recoveringAdmin || staffAccount?.must_change_password || (kind === 'project' ? !member : !canManage(project))) return;
-  const isUpdate = kind === 'update';
+  if (kind === 'edit-version' && !canEditVersion(project, version)) return;
+  const isUpdate = kind === 'update' || kind === 'edit-version';
   mode = kind;
   editorProject = project;
+  editorVersion = version;
   $('editor-form').reset();
   setMessage('editor-error', '');
-  $('editor-title').textContent = { project: 'ثبت پروژه', edit: 'ویرایش پروژه', update: 'ثبت نسخه' }[kind];
-  $('editor-submit').textContent = kind === 'edit' ? 'ذخیرهٔ تغییرات' : 'انتشار';
+  $('editor-title').textContent = { project: 'ثبت پروژه', edit: 'ویرایش پروژه', update: 'ثبت نسخه', 'edit-version': 'ویرایش نسخه' }[kind];
+  $('editor-submit').textContent = kind === 'edit' || version ? 'ذخیرهٔ تغییرات' : 'انتشار';
   $('body-label').textContent = isUpdate ? 'تغییرات نسخه' : 'توضیح پروژه';
   $('url-label').textContent = isUpdate ? 'لینک نسخه (اختیاری)' : 'لینک پروژه (اختیاری)';
   $('version-field').hidden = !isUpdate;
   $('version-pdf-field').hidden = !isUpdate || !client;
+  $('version-pdf-label').textContent = version?.pdf_path ? 'PDF جایگزین (اختیاری)' : 'فایل PDF نسخه (اختیاری)';
+  externalLink($('version-current-pdf'), projectPdfUrl(version?.pdf_path));
   $('entry-version').required = isUpdate;
   if (kind === 'edit') {
     $('entry-title').value = project.title;
     $('entry-body').value = project.description;
     $('entry-url').value = project.url ?? '';
+  }
+  if (version) {
+    $('entry-title').value = version.title;
+    $('entry-body').value = version.body;
+    $('entry-url').value = version.url ?? '';
+    $('entry-version').value = version.version ?? '';
+    $('entry-time').value = localDateTimeValue(version.announced_at);
   }
   $('editor').showModal();
 }
@@ -683,8 +741,11 @@ $('editor-form')?.addEventListener('submit', async (event) => {
   const submit = event.submitter;
   const kind = mode;
   const project = editorProject;
-  if (!submit || submit.disabled || (kind === 'update' && !canManage(project))) return;
-  const file = kind === 'update' && client ? $('entry-pdf').files[0] : null;
+  const version = editorVersion;
+  const isUpdate = kind === 'update' || kind === 'edit-version';
+  if (!submit || submit.disabled || (isUpdate && !canManage(project))) return;
+  if (kind === 'edit-version' && !canEditVersion(project, version)) return;
+  const file = isUpdate && client ? $('entry-pdf').files[0] : null;
   const values = new FormData(event.currentTarget);
   const title = values.get('title').trim();
   const body = values.get('body').trim();
@@ -693,7 +754,7 @@ $('editor-form')?.addEventListener('submit', async (event) => {
   const url = safeLink(rawUrl) || null;
   const announcement = values.get('announcement');
   const announcedAt = announcement ? new Date(announcement) : null;
-  if (!title || !body || (kind === 'update' && !release) || (rawUrl && !url)) {
+  if (!title || !body || (isUpdate && !release) || (rawUrl && !url)) {
     setMessage('editor-error', 'عنوان، توضیح و لینک را بررسی کنید.');
     return;
   }
@@ -716,22 +777,34 @@ $('editor-form')?.addEventListener('submit', async (event) => {
     if (kind === 'edit') {
       await saveProject(project.id, { title, description: body, url });
     } else {
-      const version = {
-        title, body, url, version: release, project_id: project.id,
-        announced_at: announcedAt ? announcedAt.toISOString() : null,
+      const timestamp = version && announcement === localDateTimeValue(version.announced_at)
+        ? version.announced_at : announcedAt?.toISOString() ?? null;
+      const entry = { title, body, url, version: release, announced_at: timestamp };
+      const save = (path) => {
+        const fields = path ? { ...entry, pdf_path: path } : entry;
+        return version ? saveVersion(project, version, fields) : publish('ai_updates', { ...fields, project_id: project.id });
       };
       if (file) {
-        await saveProjectPdf(project.id, file, (path) => publish('ai_updates', { ...version, pdf_path: path }));
+        await saveProjectPdf(project.id, file, save);
+        if (version?.pdf_path) await client.storage.from(projectPdfBucket).remove([version.pdf_path]).catch(() => {});
       } else {
-        await publish('ai_updates', version);
+        await save();
       }
     }
     $('editor').close();
     await render().catch(showFailure);
-    setMessage('manage-note', kind === 'edit' ? 'تغییرات پروژه ذخیره شد.' : 'نسخه منتشر شد.');
+    setMessage('manage-note', {
+      edit: 'تغییرات پروژه ذخیره شد.',
+      update: 'نسخه منتشر شد.',
+      'edit-version': 'تغییرات نسخه ذخیره شد.',
+    }[kind]);
   } catch (error) {
     if (!$('editor').open) showFailure();
     else if (error.message === 'ai_version_duplicate' || error.code === '23505') setMessage('editor-error', 'این شمارهٔ نسخه قبلاً ثبت شده است.');
+    else if (error.message === 'ai_version_changed') {
+      setMessage('editor-error', 'نسخه تغییر کرده است. پنجره را ببندید و نسخه را دوباره باز کنید.');
+      await render().catch(showFailure);
+    }
     else if (error.message === 'ai_invalid_pdf') setMessage('editor-error', 'یک فایل PDF معتبر انتخاب کنید.');
     else if (error.message === 'ai_pdf_upload_failed') setMessage('editor-error', 'بارگذاری PDF انجام نشد. دوباره تلاش کنید.');
     else setMessage('editor-error', 'انتشار انجام نشد. دوباره تلاش کنید.');
@@ -835,6 +908,7 @@ async function revokeEditor(projectId, userId, button) {
 $('cancel-staff-reply')?.addEventListener('click', resetStaffReply);
 $('staff-reply-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
+  const setBeamPhase = chatBeams.get(event.currentTarget);
   const project = managedProject;
   const target = staffReplyTarget;
   if (!canManage(project) || !target) return;
@@ -847,10 +921,12 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
   button.disabled = true;
   field.disabled = true;
   cancel.disabled = true;
+  setBeamPhase?.('thinking');
   setMessage('discussion-status', 'در حال ارسال…');
   try {
     const authorName = projectAccess.get(project.id) || (name() === 'کاربر' && admin ? 'مدیر' : name());
     const id = await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value });
+    setBeamPhase?.('speaking');
     if (managedProjectId === project.id) {
       resetStaffReply();
       await render().catch(showFailure);
@@ -860,6 +936,7 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
       }
     }
   } catch {
+    setBeamPhase?.('idle');
     if (managedProjectId === project.id) setMessage('discussion-status', 'ثبت پاسخ انجام نشد.');
   } finally {
     button.disabled = false;
@@ -895,6 +972,7 @@ async function removeComment(comment, button) {
 
 $('comment-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
+  const setBeamPhase = chatBeams.get(event.currentTarget);
   const project = active;
   const button = event.submitter;
   if (!project || !button || button.disabled) return;
@@ -908,6 +986,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
   nameField.disabled = true;
   bodyField.disabled = true;
   cancel.disabled = true;
+  setBeamPhase?.('thinking');
   setMessage('comment-status', 'در حال ارسال…');
   try {
     const id = await publish('ai_comments', {
@@ -916,6 +995,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
       author_name: nameField.value,
       body: bodyField.value,
     });
+    setBeamPhase?.('speaking');
     if (active?.id === project.id) {
       bodyField.value = '';
       resetReply();
@@ -926,6 +1006,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
       }
     }
   } catch {
+    setBeamPhase?.('idle');
     if (active?.id === project.id) setMessage('comment-status', 'ارسال نظر انجام نشد. دوباره تلاش کنید.');
   } finally {
     button.disabled = false;
