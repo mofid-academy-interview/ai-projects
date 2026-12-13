@@ -179,6 +179,20 @@ function projectPdfUrl(path) {
   return client && path ? client.storage.from(projectPdfBucket).getPublicUrl(path).data.publicUrl : '';
 }
 
+async function saveProjectPdf(projectId, file, saveReference) {
+  if (!(await file.slice(0, 1024).text()).includes('%PDF-')) throw new Error('ai_invalid_pdf');
+  const bucket = client.storage.from(projectPdfBucket);
+  const path = projectId + '/' + crypto.randomUUID() + '.pdf';
+  const { error } = await bucket.upload(path, file, { contentType: 'application/pdf', upsert: false });
+  if (error) throw new Error('ai_pdf_upload_failed', { cause: error });
+  try {
+    return await saveReference(path);
+  } catch (error) {
+    await bucket.remove([path]).catch(() => {});
+    throw error;
+  }
+}
+
 async function saveProject(id, fields, previousPdf) {
   if (demo) {
     reloadDemo();
@@ -204,8 +218,10 @@ function resetStaffReply() {
 }
 
 function openStaffReply(comment) {
+  if ($('staff-reply-body').disabled) return;
   staffReplyTarget = comment.id;
   $('staff-reply-label').textContent = 'پاسخ رسمی به ' + commentName(comment);
+  setMessage('discussion-status', '');
   $('staff-reply-form').hidden = false;
   $('staff-reply-body').focus();
 }
@@ -395,19 +411,31 @@ function timeLabel(value) {
 }
 
 function renderDiscussion(container, comments, onReply, onRemove) {
+  const count = container.parentElement.querySelector('.chat-count');
+  count.hidden = !comments.length;
+  count.textContent = number.format(comments.length) + ' پیام';
   if (!comments.length) {
     showEmpty(container, 'هنوز نظری ثبت نشده است.');
     return;
   }
+  const previousScroll = container.scrollTop;
   const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
   const entries = new Map();
   const thread = make('ol', '', 'comment-thread');
+  if (!container.querySelector('.comment-thread')) thread.classList.add('chat-thread-enter');
   for (const comment of comments) {
     const item = make('li', '', 'thread-item');
     item.id = 'comment-' + comment.id;
-    const row = make('article', '', 'entry');
+    const author = commentName(comment);
+    const message = make('div', '', 'chat-row');
+    message.dataset.speaker = comment.reply_role ? 'team' : 'visitor';
+    const avatar = make('span', Array.from(author.trim())[0] || '؟', 'chat-avatar');
+    avatar.setAttribute('aria-hidden', 'true');
+    const row = make('article', '', 'entry chat-bubble');
     const meta = make('div', '', 'comment-meta');
-    meta.append(make('strong', commentName(comment)), timeLabel(comment.created_at));
+    const sender = make('strong');
+    sender.append(make('bdi', author));
+    meta.append(sender, timeLabel(comment.created_at));
     if (comment.reply_role) {
       meta.append(make('span', comment.reply_role === 'admin' ? 'پاسخ مدیر' : 'پاسخ تیم پروژه', 'reply-badge'));
     }
@@ -415,14 +443,19 @@ function renderDiscussion(container, comments, onReply, onRemove) {
     if (comment.parent_id) {
       const previous = commentsById.get(comment.parent_id);
       if (previous) {
-        const replyTo = make('a', 'در پاسخ به ' + commentName(previous), 'reply-to');
+        const replyTo = make('a', '', 'chat-quote');
         replyTo.href = '#comment-' + previous.id;
+        const excerpt = make('span', previous.body.replace(/\s+/gu, ' ').slice(0, 120), 'chat-quote-excerpt');
+        excerpt.dir = 'auto';
+        replyTo.append(make('span', 'در پاسخ به ' + commentName(previous)), excerpt);
         row.append(replyTo);
       } else {
-        row.append(make('span', 'در پاسخ به نظر حذف‌شده', 'reply-to'));
+        row.append(make('span', 'در پاسخ به نظر حذف‌شده', 'chat-quote'));
       }
     }
-    row.append(make('p', comment.body));
+    const messageBody = make('p', comment.body);
+    messageBody.dir = 'auto';
+    row.append(messageBody);
     const actions = make('div', '', 'comment-actions');
     const reply = make('button', 'پاسخ', 'reply-link');
     reply.type = 'button';
@@ -435,7 +468,8 @@ function renderDiscussion(container, comments, onReply, onRemove) {
       actions.append(remove);
     }
     row.append(actions);
-    item.append(row);
+    message.append(avatar, row);
+    item.append(message);
     entries.set(comment.id, { item });
   }
   for (const comment of comments) {
@@ -452,6 +486,17 @@ function renderDiscussion(container, comments, onReply, onRemove) {
     previous.replies.append(entry.item);
   }
   container.replaceChildren(thread);
+  container.scrollTop = previousScroll;
+}
+
+function showNewMessage(container, id) {
+  const message = $('comment-' + id);
+  if (!message || !container.contains(message)) return;
+  message.classList.add('chat-message-new');
+  message.scrollIntoView({
+    block: 'nearest',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
 }
 
 function renderUpdates(updates) {
@@ -471,10 +516,14 @@ function renderUpdates(updates) {
       title.append(badge);
     }
     row.append(timeLabel(timestamp(update)), title, make('p', update.body));
-    if (update.url) {
-      const link = make('a', 'لینک گزارش ↗', 'external');
-      externalLink(link, update.url);
-      row.append(link);
+    const links = make('div', '', 'actions version-links');
+    const link = make('a', 'لینک گزارش ↗', 'external');
+    const attachment = make('a', 'PDF نسخه ↗', 'external');
+    externalLink(link, update.url);
+    externalLink(attachment, projectPdfUrl(update.pdf_path));
+    if (!link.hidden || !attachment.hidden) {
+      links.append(link, attachment);
+      row.append(links);
     }
     timeline.append(row);
   }
@@ -513,8 +562,10 @@ function renderDetail(project, updates, comments) {
 
   renderUpdates(updates);
   renderDiscussion($('comments'), comments, (comment) => {
+    if ($('comment-body').disabled) return;
     parent = comment.id;
     $('comment-label').textContent = 'پاسخ به ' + commentName(comment);
+    setMessage('comment-status', '');
     $('cancel-reply').hidden = false;
     const nameField = $('comment-name');
     (nameField.value.trim() ? $('comment-body') : nameField).focus();
@@ -549,6 +600,8 @@ async function render() {
   if (projectChanged) {
     resetReply();
     $('comment-body').value = '';
+    $('comments').replaceChildren();
+    setMessage('comment-status', '');
   }
   const projects = await read('ai_projects', readFields);
   if (version !== routeVersion) return;
@@ -570,7 +623,7 @@ async function render() {
   }
   const project = active;
   const [updates, comments] = await Promise.all([
-    read('ai_updates', 'id,project_id,title,body,url,created_at,announced_at,version', id),
+    read('ai_updates', 'id,project_id,title,body,url,created_at,announced_at,version,pdf_path', id),
     read('ai_comments', commentFields, id),
   ]);
   if (version !== routeVersion) return;
@@ -597,6 +650,7 @@ function openEditor(kind, project) {
   $('body-label').textContent = isUpdate ? 'تغییرات نسخه' : 'توضیح پروژه';
   $('url-label').textContent = isUpdate ? 'لینک نسخه (اختیاری)' : 'لینک پروژه (اختیاری)';
   $('version-field').hidden = !isUpdate;
+  $('version-pdf-field').hidden = !isUpdate || !client;
   $('entry-version').required = isUpdate;
   if (kind === 'edit') {
     $('entry-title').value = project.title;
@@ -610,12 +664,27 @@ $('new-project')?.addEventListener('click', () => openEditor('project'));
 $('edit-project')?.addEventListener('click', () => openEditor('edit', managedProject));
 $('publish-version')?.addEventListener('click', () => openEditor('update', managedProject));
 $('close-editor')?.addEventListener('click', () => $('editor').close());
+$('editor')?.addEventListener('cancel', (event) => {
+  if ($('editor-submit').disabled) event.preventDefault();
+});
 $('cancel-reply')?.addEventListener('click', resetReply);
 $('project-header')?.setAttribute('aria-live', 'polite');
+
+for (const picker of document.querySelectorAll('.pdf-picker')) {
+  const input = picker.querySelector('input[type=file]');
+  const name = picker.querySelector('.pdf-filename');
+  const updateName = () => { name.textContent = input.files[0]?.name || 'فایلی انتخاب نشده'; };
+  input.addEventListener('change', updateName);
+  input.form.addEventListener('reset', () => queueMicrotask(updateName));
+}
 
 $('editor-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const submit = event.submitter;
+  const kind = mode;
+  const project = editorProject;
+  if (!submit || submit.disabled || (kind === 'update' && !canManage(project))) return;
+  const file = kind === 'update' && client ? $('entry-pdf').files[0] : null;
   const values = new FormData(event.currentTarget);
   const title = values.get('title').trim();
   const body = values.get('body').trim();
@@ -624,7 +693,7 @@ $('editor-form')?.addEventListener('submit', async (event) => {
   const url = safeLink(rawUrl) || null;
   const announcement = values.get('announcement');
   const announcedAt = announcement ? new Date(announcement) : null;
-  if (!title || !body || (mode === 'update' && !release) || (rawUrl && !url)) {
+  if (!title || !body || (kind === 'update' && !release) || (rawUrl && !url)) {
     setMessage('editor-error', 'عنوان، توضیح و لینک را بررسی کنید.');
     return;
   }
@@ -632,30 +701,44 @@ $('editor-form')?.addEventListener('submit', async (event) => {
     setMessage('editor-error', 'تاریخ و ساعت را بررسی کنید.');
     return;
   }
+  const cancel = $('close-editor');
+  const submitText = submit.textContent;
   submit.disabled = true;
+  cancel.disabled = true;
+  if (file) submit.textContent = 'در حال بارگذاری…';
+  setMessage('editor-error', '');
   try {
-    if (mode === 'project') {
+    if (kind === 'project') {
       const id = await publish('ai_projects', { title, description: body, url });
       location.assign(projectUrl(id));
       return;
     }
-    if (mode === 'edit') {
-      await saveProject(editorProject.id, { title, description: body, url });
+    if (kind === 'edit') {
+      await saveProject(project.id, { title, description: body, url });
     } else {
-      await publish('ai_updates', {
-        title, body, url, version: release, project_id: editorProject.id,
+      const version = {
+        title, body, url, version: release, project_id: project.id,
         announced_at: announcedAt ? announcedAt.toISOString() : null,
-      });
+      };
+      if (file) {
+        await saveProjectPdf(project.id, file, (path) => publish('ai_updates', { ...version, pdf_path: path }));
+      } else {
+        await publish('ai_updates', version);
+      }
     }
     $('editor').close();
-    await render();
-    setMessage('manage-note', mode === 'edit' ? 'تغییرات پروژه ذخیره شد.' : 'نسخه منتشر شد.');
+    await render().catch(showFailure);
+    setMessage('manage-note', kind === 'edit' ? 'تغییرات پروژه ذخیره شد.' : 'نسخه منتشر شد.');
   } catch (error) {
     if (!$('editor').open) showFailure();
     else if (error.message === 'ai_version_duplicate' || error.code === '23505') setMessage('editor-error', 'این شمارهٔ نسخه قبلاً ثبت شده است.');
+    else if (error.message === 'ai_invalid_pdf') setMessage('editor-error', 'یک فایل PDF معتبر انتخاب کنید.');
+    else if (error.message === 'ai_pdf_upload_failed') setMessage('editor-error', 'بارگذاری PDF انجام نشد. دوباره تلاش کنید.');
     else setMessage('editor-error', 'انتشار انجام نشد. دوباره تلاش کنید.');
   } finally {
     submit.disabled = false;
+    submit.textContent = submitText;
+    cancel.disabled = false;
   }
 });
 
@@ -669,24 +752,13 @@ async function uploadProjectPdf(event, { id, column, title }) {
   if (!client || !canManage(project) || !file || !button || button.disabled) return;
   const status = id + '-status';
   const previous = project[column] ?? null;
-  const path = project.id + '/' + crypto.randomUUID() + '.pdf';
-  const bucket = client.storage.from(projectPdfBucket);
   button.disabled = true;
   setMessage(status, 'در حال بارگذاری…');
   try {
-    if (!(await file.slice(0, 1024).text()).includes('%PDF-')) {
-      if (managedProjectId === project.id) setMessage(status, 'یک فایل PDF معتبر انتخاب کنید.');
-      return;
+    await saveProjectPdf(project.id, file, (path) => saveProject(project.id, { [column]: path }, { column, path: previous }));
+    if (previous) {
+      await client.storage.from(projectPdfBucket).remove([previous]).catch(() => {});
     }
-    const { error } = await bucket.upload(path, file, { contentType: 'application/pdf', upsert: false });
-    if (error) throw error;
-    try {
-      await saveProject(project.id, { [column]: path }, { column, path: previous });
-    } catch (error) {
-      await bucket.remove([path]).catch(() => {});
-      throw error;
-    }
-    if (previous) await bucket.remove([previous]).catch(() => {});
     if (managedProjectId === project.id) {
       if (input.files[0] === file) form.reset();
       await render().catch(showFailure);
@@ -694,10 +766,11 @@ async function uploadProjectPdf(event, { id, column, title }) {
     }
   } catch (error) {
     if (managedProjectId === project.id) {
-      const message = error.message === 'ai_project_changed'
-        ? 'فایل تغییر کرده است. پروژه را دوباره باز کنید و تلاش کنید.'
-        : 'بارگذاری فایل انجام نشد. دوباره تلاش کنید.';
-      setMessage(status, message);
+      const messages = {
+        ai_invalid_pdf: 'یک فایل PDF معتبر انتخاب کنید.',
+        ai_project_changed: 'فایل تغییر کرده است. پروژه را دوباره باز کنید و تلاش کنید.',
+      };
+      setMessage(status, messages[error.message] || 'بارگذاری فایل انجام نشد. دوباره تلاش کنید.');
     }
   } finally {
     button.disabled = false;
@@ -769,19 +842,29 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
   field.value = field.value.trim();
   if (!event.currentTarget.reportValidity()) return;
   const button = event.submitter;
+  if (!button || button.disabled) return;
+  const cancel = $('cancel-staff-reply');
   button.disabled = true;
+  field.disabled = true;
+  cancel.disabled = true;
+  setMessage('discussion-status', 'در حال ارسال…');
   try {
     const authorName = projectAccess.get(project.id) || (name() === 'کاربر' && admin ? 'مدیر' : name());
-    await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value });
+    const id = await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value });
     if (managedProjectId === project.id) {
       resetStaffReply();
-      await render();
-      if (managedProjectId === project.id) setMessage('discussion-status', 'پاسخ رسمی ثبت شد.');
+      await render().catch(showFailure);
+      if (managedProjectId === project.id) {
+        showNewMessage($('managed-comments'), id);
+        setMessage('discussion-status', 'پاسخ رسمی ثبت شد.');
+      }
     }
   } catch {
     if (managedProjectId === project.id) setMessage('discussion-status', 'ثبت پاسخ انجام نشد.');
   } finally {
     button.disabled = false;
+    field.disabled = false;
+    cancel.disabled = false;
   }
 });
 
@@ -812,30 +895,43 @@ async function removeComment(comment, button) {
 
 $('comment-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
+  const project = active;
+  const button = event.submitter;
+  if (!project || !button || button.disabled) return;
   const nameField = $('comment-name');
   const bodyField = $('comment-body');
+  const cancel = $('cancel-reply');
   nameField.value = nameField.value.trim();
   bodyField.value = bodyField.value.trim();
   if (!event.currentTarget.reportValidity()) return;
-  event.submitter.disabled = true;
+  button.disabled = true;
   nameField.disabled = true;
   bodyField.disabled = true;
+  cancel.disabled = true;
+  setMessage('comment-status', 'در حال ارسال…');
   try {
-    await publish('ai_comments', {
-      project_id: active.id,
+    const id = await publish('ai_comments', {
+      project_id: project.id,
       parent_id: parent,
       author_name: nameField.value,
       body: bodyField.value,
     });
-    bodyField.value = '';
-    resetReply();
-    await render();
+    if (active?.id === project.id) {
+      bodyField.value = '';
+      resetReply();
+      await render().catch(showFailure);
+      if (active?.id === project.id) {
+        showNewMessage($('comments'), id);
+        setMessage('comment-status', 'نظر ثبت شد.');
+      }
+    }
   } catch {
-    showFailure();
+    if (active?.id === project.id) setMessage('comment-status', 'ارسال نظر انجام نشد. دوباره تلاش کنید.');
   } finally {
-    event.submitter.disabled = false;
+    button.disabled = false;
     nameField.disabled = false;
     bodyField.disabled = false;
+    cancel.disabled = false;
   }
 });
 

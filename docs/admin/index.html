@@ -8,8 +8,8 @@
   <meta name="robots" content="noindex">
   <title>پنل مدیریت | پروژه‌های هوش مصنوعی</title>
   <link rel="icon" href="../assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="../styles.css?v=focus-frame">
-  <script type="module" src="../app.js?v=project-reports"></script>
+  <link rel="stylesheet" href="../styles.css?v=project-chat">
+  <script type="module" src="../app.js?v=project-chat"></script>
 </head>
 <body class="projects-site" data-page="admin">
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -81,22 +81,32 @@
           </div>
         </header>
         <div class="workspace-tools">
-          <section class="panel" aria-labelledby="guide-title">
-            <h3 id="guide-title">راهنمای PDF</h3>
-            <a id="managed-guide" class="external" hidden>مشاهدهٔ راهنما ↗</a>
+          <section class="panel pdf-panel" aria-labelledby="guide-title">
+            <header class="pdf-panel-heading">
+              <span class="pdf-mark" aria-hidden="true">PDF</span>
+              <div><h3 id="guide-title">راهنمای PDF</h3><a id="managed-guide" class="external" hidden>مشاهدهٔ راهنما ↗</a></div>
+            </header>
             <form id="guide-upload">
               <label for="guide-file">فایل راهنما</label>
-              <input id="guide-file" name="guide" type="file" accept=".pdf,application/pdf" required>
+              <div class="pdf-picker">
+                <input id="guide-file" name="guide" type="file" accept=".pdf,application/pdf" required>
+                <div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename" dir="auto">فایلی انتخاب نشده</span></div>
+              </div>
               <div class="actions"><button type="submit" class="button secondary">بارگذاری PDF</button></div>
               <p id="guide-status" class="notice" role="status" hidden></p>
             </form>
           </section>
-          <section class="panel" aria-labelledby="report-title">
-            <h3 id="report-title">گزارش وضعیت</h3>
-            <a id="managed-report" class="external" hidden>مشاهدهٔ گزارش وضعیت ↗</a>
+          <section class="panel pdf-panel" aria-labelledby="report-title">
+            <header class="pdf-panel-heading">
+              <span class="pdf-mark" aria-hidden="true">PDF</span>
+              <div><h3 id="report-title">گزارش وضعیت</h3><a id="managed-report" class="external" hidden>مشاهدهٔ گزارش وضعیت ↗</a></div>
+            </header>
             <form id="report-upload">
               <label for="report-file">فایل PDF گزارش وضعیت</label>
-              <input id="report-file" name="report" type="file" accept=".pdf,application/pdf" required>
+              <div class="pdf-picker">
+                <input id="report-file" name="report" type="file" accept=".pdf,application/pdf" required>
+                <div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename" dir="auto">فایلی انتخاب نشده</span></div>
+              </div>
               <div class="actions"><button type="submit" class="button secondary">بارگذاری گزارش وضعیت</button></div>
               <p id="report-status" class="notice" role="status" hidden></p>
             </form>
@@ -118,18 +128,29 @@
             <ul id="project-editors" class="editor-list"></ul>
           </section>
         </div>
-        <section class="panel" aria-labelledby="manage-comments-title">
-          <div class="section-top compact"><h3 id="manage-comments-title">نظرها و پاسخ‌ها</h3></div>
-          <form id="staff-reply-form" hidden>
-            <label id="staff-reply-label" for="staff-reply-body">پاسخ رسمی</label>
-            <textarea id="staff-reply-body" name="body" rows="3" maxlength="2000" required></textarea>
-            <div class="actions">
-              <button type="submit" class="button primary">ارسال پاسخ</button>
-              <button type="button" id="cancel-staff-reply" class="button secondary">لغو پاسخ</button>
+        <section class="panel discussion-panel" aria-labelledby="manage-comments-title">
+          <header class="chat-heading">
+            <span class="chat-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9 10h7m-7 4h4"/></svg></span>
+            <h3 id="manage-comments-title">نظرها و پاسخ‌ها</h3>
+            <span class="chat-count" hidden></span>
+          </header>
+          <div id="managed-comments" class="chat-stream" role="region" aria-label="پیام‌های پروژه" tabindex="0"></div>
+          <form id="staff-reply-form" class="chat-composer" hidden>
+            <div class="chat-compose-box">
+              <div class="chat-compose-label">
+                <label id="staff-reply-label" for="staff-reply-body">پاسخ رسمی</label>
+                <button type="button" id="cancel-staff-reply" class="chat-cancel">لغو پاسخ</button>
+              </div>
+              <textarea id="staff-reply-body" name="body" rows="2" maxlength="2000" dir="auto" required></textarea>
+              <div class="chat-compose-actions">
+                <button type="submit" class="button primary chat-send">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+                  ارسال پاسخ
+                </button>
+              </div>
             </div>
           </form>
-          <p id="discussion-status" class="notice" role="status" hidden></p>
-          <div id="managed-comments"></div>
+          <p id="discussion-status" class="notice chat-status" role="status" hidden></p>
         </section>
       </section>
     </div>
@@ -163,6 +184,13 @@
       <textarea id="entry-body" name="body" rows="4" maxlength="3000" required></textarea>
       <label for="entry-url" id="url-label">لینک پروژه (اختیاری)</label>
       <input id="entry-url" name="url" type="url" maxlength="1000" dir="ltr" placeholder="https://">
+      <div id="version-pdf-field" hidden>
+        <label for="entry-pdf">فایل PDF نسخه (اختیاری)</label>
+        <div class="pdf-picker">
+          <input id="entry-pdf" name="pdf" type="file" accept=".pdf,application/pdf">
+          <div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename" dir="auto">فایلی انتخاب نشده</span></div>
+        </div>
+      </div>
       <p id="editor-error" role="alert" class="error" hidden></p>
       <div class="actions"><button class="button primary" id="editor-submit">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
     </form>
