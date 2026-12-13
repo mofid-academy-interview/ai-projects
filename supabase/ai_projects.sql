@@ -10,7 +10,7 @@ create table public.ai_projects (
   author_name text not null default left(coalesce(nullif((auth.jwt() -> 'user_metadata') ->> 'user_name', ''), 'کاربر'), 100),
   title text not null check (char_length(btrim(title)) between 1 and 120),
   description text not null check (char_length(btrim(description)) between 1 and 3000),
-  url text not null check (url ~ '^https?://[^[:space:]]+$' and char_length(url) <= 1000),
+  url text check (url ~ '^https?://[^[:space:]]+$' and char_length(url) <= 1000),
   created_at timestamptz not null default now()
 );
 

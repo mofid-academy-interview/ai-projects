@@ -131,6 +131,52 @@ form .actions{margin-block:10px}
 .hero h1,.project-header h1{font-size:clamp(1.35rem,3vw,2rem)}
 .overview,.projects{gap:8px}
 .metric,.card,.panel{padding:10px 12px;border-radius:14px}
+.projects .card{
+  --focus-frame-radius:14px;
+  --focus-frame-color:#3b82f6;
+  position:relative;
+  border-radius:var(--focus-frame-radius);
+}
+:root[data-theme=dark] .projects .card{--focus-frame-color:#83b9ff}
+.focus-frame{position:absolute;inset:-1px;z-index:1;pointer-events:none}
+.focus-frame>span{
+  position:absolute;
+  width:clamp(28px,6vw,40px);
+  aspect-ratio:1;
+  border:0 solid var(--focus-frame-color);
+  filter:drop-shadow(0 0 5px color-mix(in srgb,var(--focus-frame-color) 76%,transparent))
+    drop-shadow(0 0 10px color-mix(in srgb,var(--focus-frame-color) 44%,transparent));
+  opacity:.8;
+  animation:focus-frame-pulse 6s ease-in-out infinite;
+}
+.focus-frame>span:nth-child(1){
+  inset-block-start:0;inset-inline-start:0;
+  border-block-start-width:1px;border-inline-start-width:1px;
+  border-start-start-radius:var(--focus-frame-radius);
+}
+.focus-frame>span:nth-child(2){
+  inset-block-start:0;inset-inline-end:0;
+  border-block-start-width:1px;border-inline-end-width:1px;
+  border-start-end-radius:var(--focus-frame-radius);
+  animation-delay:.75s;
+}
+.focus-frame>span:nth-child(3){
+  inset-block-end:0;inset-inline-start:0;
+  border-block-end-width:1px;border-inline-start-width:1px;
+  border-end-start-radius:var(--focus-frame-radius);
+  animation-delay:1.5s;
+}
+.focus-frame>span:nth-child(4){
+  inset-block-end:0;inset-inline-end:0;
+  border-block-end-width:1px;border-inline-end-width:1px;
+  border-end-end-radius:var(--focus-frame-radius);
+  animation-delay:2.25s;
+}
+@keyframes focus-frame-pulse{
+  0%,100%{opacity:.6}
+  50%{opacity:1}
+}
+@media(prefers-reduced-motion:reduce){.focus-frame>span{animation:none}}
 .metric{min-height:65px;gap:5px}
 .metric strong{font-size:1.55rem}
 .project-icon{width:33px;height:33px}

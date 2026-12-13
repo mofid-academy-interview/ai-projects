@@ -577,14 +577,13 @@ function openEditor(kind, project) {
   $('editor-title').textContent = { project: 'ثبت پروژه', edit: 'ویرایش پروژه', update: 'ثبت نسخه' }[kind];
   $('editor-submit').textContent = kind === 'edit' ? 'ذخیرهٔ تغییرات' : 'انتشار';
   $('body-label').textContent = isUpdate ? 'تغییرات نسخه' : 'توضیح پروژه';
-  $('url-label').textContent = isUpdate ? 'لینک نسخه (اختیاری)' : 'لینک پروژه';
+  $('url-label').textContent = isUpdate ? 'لینک نسخه (اختیاری)' : 'لینک پروژه (اختیاری)';
   $('version-field').hidden = !isUpdate;
   $('entry-version').required = isUpdate;
-  $('entry-url').required = !isUpdate;
   if (kind === 'edit') {
     $('entry-title').value = project.title;
     $('entry-body').value = project.description;
-    $('entry-url').value = project.url;
+    $('entry-url').value = project.url ?? '';
   }
   $('editor').showModal();
 }
@@ -607,7 +606,7 @@ $('editor-form')?.addEventListener('submit', async (event) => {
   const url = safeLink(rawUrl) || null;
   const announcement = values.get('announcement');
   const announcedAt = announcement ? new Date(announcement) : null;
-  if (!title || !body || (mode !== 'update' && !url) || (mode === 'update' && !release) || (rawUrl && !url)) {
+  if (!title || !body || (mode === 'update' && !release) || (rawUrl && !url)) {
     setMessage('editor-error', 'عنوان، توضیح و لینک را بررسی کنید.');
     return;
   }
