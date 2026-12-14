@@ -615,7 +615,9 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
         actions.append(retry);
       }
     } else {
-      const reply = make('button', 'ریپلای', 'reply-link');
+      const reply = make('button', '↩', 'reply-link');
+      reply.setAttribute('aria-label', 'پاسخ');
+      reply.title = 'پاسخ';
       reply.type = 'button';
       reply.addEventListener('click', () => onReply(comment));
       actions.append(reply);
