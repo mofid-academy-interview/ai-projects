@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#edf3ff">
   <title>AI Projects | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=flow-button">
-  <script type="module" src="./app.js?v=flow-button"></script>
+  <link rel="stylesheet" href="./styles.css?v=mofid-blue">
+  <script type="module" src="./app.js?v=mofid-blue"></script>
   <link rel="stylesheet" href="./home.css?v=detail-glow">
   <script type="module" src="./home.js?v=detail-glow"></script>
 </head>
@@ -87,9 +87,12 @@
               </div>
               <textarea id="comment-body" name="body" rows="2" maxlength="2000" dir="auto" required></textarea>
               <div class="chat-compose-actions">
-                <button type="submit" class="button primary chat-send" data-flow-tone="chat">
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
-                  ارسال نظر
+                <button type="submit" class="button primary chat-send" aria-label="ارسال نظر">
+                  <span class="send-label">ارسال نظر</span>
+                  <span class="send-symbol" aria-hidden="true">
+                    <svg class="send-plane" viewBox="0 0 24 24"><path d="M3.75 4.25 20.25 12 3.75 19.75 6.5 12Z M6.5 12h5.25"/></svg>
+                    <svg class="send-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
+                  </span>
                 </button>
               </div>
               <canvas class="handoff-beam" aria-hidden="true"></canvas>

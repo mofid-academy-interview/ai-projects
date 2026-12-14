@@ -1,7 +1,7 @@
 import { flowChrome } from './flow-chrome.js';
 import { configuration } from './config.js';
 import { staffEmail, staffName } from './staff-identity.js';
-import { mountHandoffBeam } from './handoff-beam.js';
+import { mountHandoffBeam } from './handoff-beam.js?v=mofid-blue';
 
 const $ = (id) => document.getElementById(id);
 const isAdminPage = document.body.dataset.page === 'admin';
@@ -540,6 +540,44 @@ function renderDiscussion(container, comments, onReply, onRemove) {
   container.scrollTop = previousScroll;
 }
 
+const sendConfirmations = new WeakMap();
+
+function confirmCommentSend(button) {
+  clearTimeout(sendConfirmations.get(button));
+  const plane = button.querySelector('.send-plane');
+  const label = button.querySelector('.send-label');
+  const bounds = plane.getBoundingClientRect();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && bounds.width && plane.animate) {
+    const copy = plane.cloneNode(true);
+    copy.classList.add('send-flight');
+    copy.setAttribute('aria-hidden', 'true');
+    Object.assign(copy.style, {
+      left: bounds.left + 'px', top: bounds.top + 'px',
+      width: bounds.width + 'px', height: bounds.height + 'px',
+    });
+    document.body.append(copy);
+    const frames = Array.from({ length: 17 }, (_, index) => {
+      const t = index / 16;
+      const x = 72 * (1 - t) * t + 84 * t * t;
+      const y = -52 * t * t;
+      const heading = Math.atan2(-104 * t, 72 + 24 * t);
+      return {
+        transform: `translate(${x}px,${y}px) rotate(${heading}rad) scale(${1 - .25 * t})`,
+        opacity: Math.min(1, (1 - t) / .45),
+      };
+    });
+    copy.animate(frames, { duration: 450, easing: 'cubic-bezier(.45,-.25,.8,.4)' })
+      .finished.then(() => copy.remove(), () => copy.remove());
+  }
+  button.dataset.sent = 'true';
+  label.textContent = 'ارسال شد';
+  sendConfirmations.set(button, setTimeout(() => {
+    delete button.dataset.sent;
+    label.textContent = button.getAttribute('aria-label');
+    sendConfirmations.delete(button);
+  }, 1600));
+}
+
 function showNewMessage(container, id) {
   const message = $('comment-' + id);
   if (!message || !container.contains(message)) return;
@@ -949,6 +987,7 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
     const id = await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value });
     setBeamPhase?.('speaking');
     if (managedProjectId === project.id) {
+      confirmCommentSend(button);
       resetStaffReply();
       await render().catch(showFailure);
       if (managedProjectId === project.id) {
@@ -1018,6 +1057,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
     });
     setBeamPhase?.('speaking');
     if (active?.id === project.id) {
+      confirmCommentSend(button);
       bodyField.value = '';
       resetReply();
       await render().catch(showFailure);
