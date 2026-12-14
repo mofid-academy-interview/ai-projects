@@ -1,3 +1,4 @@
+import { mountChatMedia, reactionOptions, voiceMessage } from './chat-media.js';
 import { flowChrome } from './flow-chrome.js';
 import { configuration } from './config.js';
 import { staffEmail, staffName } from './staff-identity.js';
@@ -13,7 +14,7 @@ const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
 const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path,status_report_path';
-const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role';
+const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role,has_voice';
 const versionFields = 'id,project_id,title,body,url,created_at,announced_at,version,pdf_path';
 const projectPdfBucket = 'ai-project-guides';
 const projectPdfs = [
@@ -26,6 +27,7 @@ const projectLogos = new Map([
 ]);
 const feedbackSectionId = 'project-feedback';
 const lists = { ai_projects: [], ai_updates: [], ai_comments: [] };
+const chatMedia = new Map(Array.from(document.querySelectorAll('.chat-composer'), (form) => [form, mountChatMedia(form)]));
 const chatBeams = new Map(Array.from(document.querySelectorAll('.chat-composer'), (form) => [form, mountHandoffBeam(form)]));
 const demoUser = { id: 'demo', user_metadata: { user_name: 'عضو نمونه' } };
 let client;
@@ -466,6 +468,87 @@ function timeLabel(value) {
 const discussions = new WeakMap();
 const pendingComments = new Map();
 
+const reactionCache = new Map();
+const reactionRequests = new Set();
+let reactionDevice;
+
+function deviceForReactions() {
+  if (reactionDevice) return reactionDevice;
+  reactionDevice = crypto.randomUUID();
+  try {
+    reactionDevice = localStorage.getItem('ai-reaction-device') || reactionDevice;
+    localStorage.setItem('ai-reaction-device', reactionDevice);
+  } catch {}
+  return reactionDevice;
+}
+
+function paintReactions(container, projectId) {
+  if (discussions.get(container)?.projectId !== projectId) return;
+  const totals = reactionCache.get(projectId) ?? [];
+  for (const display of container.querySelectorAll('.reaction-totals')) {
+    const reactions = totals.filter((row) => row.comment_id === display.dataset.commentId);
+    display.replaceChildren(...reactions.map((row) => {
+      const chip = make('button', row.emoji + ' ' + number.format(row.total), 'reaction-chip');
+      chip.type = 'button';
+      chip.setAttribute('aria-label', reactionOptions.get(row.emoji) + '، ' + number.format(row.total));
+      chip.setAttribute('aria-pressed', String(row.mine));
+      chip.addEventListener('click', () => changeReaction(container, projectId, row.comment_id, row.emoji, chip));
+      return chip;
+    }));
+  }
+}
+
+async function readReactions(container, projectId) {
+  if (!client) return;
+  const { data, error } = await client.rpc('ai_get_reactions', { p_project: projectId, p_device: deviceForReactions() });
+  if (error || !Array.isArray(data)) return;
+  reactionCache.set(projectId, data);
+  paintReactions(container, projectId);
+}
+
+async function changeReaction(container, projectId, commentId, emoji, button) {
+  if (reactionRequests.has(commentId)) return;
+  reactionRequests.add(commentId);
+  button.disabled = true;
+  try {
+    const { error } = await client.rpc('ai_set_reaction', { p_comment: commentId, p_device: deviceForReactions(), p_emoji: emoji });
+    if (error) throw error;
+    await readReactions(container, projectId);
+    button.closest('details')?.removeAttribute('open');
+  } catch {
+    setMessage(container.id === 'comments' ? 'comment-status' : 'discussion-status', 'واکنش ثبت نشد.');
+  } finally {
+    reactionRequests.delete(commentId);
+    button.disabled = false;
+  }
+}
+
+function reactionControls(container, projectId, commentId) {
+  const group = make('div', '', 'reaction-controls');
+  const totals = make('span', '', 'reaction-totals');
+  totals.dataset.commentId = commentId;
+  const picker = make('details', '', 'reaction-picker');
+  const summary = make('summary', '☺', 'reaction-toggle');
+  summary.setAttribute('aria-label', 'افزودن واکنش');
+  const choices = make('div', '', 'reaction-options');
+  for (const [emoji, name] of reactionOptions) {
+    const choice = make('button', emoji, 'emoji-option');
+    choice.type = 'button';
+    choice.setAttribute('aria-label', name);
+    choice.addEventListener('click', () => changeReaction(container, projectId, commentId, emoji, choice));
+    choices.append(choice);
+  }
+  picker.append(summary, choices);
+  group.append(totals, picker);
+  return group;
+}
+
+async function readVoice(commentId) {
+  const { data, error } = await client.rpc('ai_get_voice', { p_comment: commentId }).single();
+  if (error || !data) throw error ?? new Error('Voice unavailable');
+  return data;
+}
+
 function renderDiscussion(container, projectId, comments, onReply, onRemove) {
   discussions.set(container, { projectId, comments, onReply, onRemove });
   const confirmedIds = new Set(comments.map((comment) => comment.id));
@@ -515,7 +598,8 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
     }
     const messageBody = make('p', comment.body);
     messageBody.dir = 'auto';
-    row.append(messageBody);
+    if (!comment.has_voice || comment.body !== 'پیام صوتی') row.append(messageBody);
+    if (comment.has_voice) row.append(voiceMessage(comment, readVoice));
     const actions = make('div', '', 'comment-actions');
     if (comment.delivery) {
       const status = make('span', comment.delivery === 'sending' ? 'در حال ارسال' : 'ارسال ناموفق', 'comment-delivery');
@@ -541,6 +625,7 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
         actions.append(remove);
       }
     }
+    if (!comment.delivery && client) actions.append(reactionControls(container, projectId, comment.id));
     row.append(actions);
     message.append(avatar, row);
     item.append(message);
@@ -561,6 +646,8 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
   }
   container.replaceChildren(thread);
   container.scrollTop = previousScroll;
+  paintReactions(container, projectId);
+  if (client && !reactionCache.has(projectId)) void readReactions(container, projectId).catch(() => {});
 }
 
 const sendConfirmations = new WeakMap();
@@ -641,7 +728,17 @@ async function deliverComment(container, draft) {
   pendingComments.set(id, { ...draft, delivery: 'sending' });
   updateDiscussion(container, draft, null, true);
   try {
-    const saved = await publish('ai_comments', entry, commentFields);
+    let saved;
+    if (draft.voice && client) {
+      const { data, error } = await client.rpc('ai_post_voice', {
+        p_project: project_id, p_parent: parent_id, p_name: author_name, p_body: body,
+        p_mime: draft.voice.mime, p_audio: draft.voice.audio,
+      }).single();
+      if (error || !data) throw error ?? new Error('Voice unavailable');
+      saved = data;
+    } else {
+      saved = await publish('ai_comments', draft.voice ? { ...entry, has_voice: true, voice: draft.voice } : entry, commentFields);
+    }
     pendingComments.delete(id);
     updateDiscussion(container, draft, saved, true);
     return true;
@@ -1034,7 +1131,8 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
   const setBeamPhase = chatBeams.get(event.currentTarget);
   const project = managedProject;
   const target = staffReplyTarget;
-  if (!canManage(project) || !target) return;
+  const media = chatMedia.get(event.currentTarget);
+  if (!canManage(project) || !target || media.busy) return;
   const field = $('staff-reply-body');
   field.value = field.value.trim();
   if (!event.currentTarget.reportValidity()) return;
@@ -1052,9 +1150,11 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
   setMessage('discussion-status', 'در حال ارسال…');
   try {
     const authorName = projectAccess.get(project.id) || (name() === 'کاربر' && admin ? 'مدیر' : name());
-    const draft = createCommentDraft({ project_id: project.id, parent_id: target, author_name: authorName, body: field.value },
+    const draft = createCommentDraft({ project_id: project.id, parent_id: target, author_name: authorName, body: field.value || 'پیام صوتی',
+      has_voice: Boolean(media.voice), voice: media.voice },
       admin ? 'admin' : 'project_team');
     field.value = '';
+    media.clear();
     const sent = await deliverComment($('managed-comments'), draft);
     if (!sent) throw new Error('Comment delivery failed');
     setBeamPhase?.('speaking');
@@ -1104,7 +1204,8 @@ $('comment-form')?.addEventListener('submit', async (event) => {
   const setBeamPhase = chatBeams.get(event.currentTarget);
   const project = active;
   const button = event.submitter;
-  if (!project || !button || button.disabled) return;
+  const media = chatMedia.get(event.currentTarget);
+  if (!project || !button || button.disabled || media.busy) return;
   const nameField = $('comment-name');
   const bodyField = $('comment-body');
   const cancel = $('cancel-reply');
@@ -1126,9 +1227,11 @@ $('comment-form')?.addEventListener('submit', async (event) => {
       project_id: project.id,
       parent_id: parent,
       author_name: nameField.value,
-      body: bodyField.value,
+      body: bodyField.value || 'پیام صوتی',
+      has_voice: Boolean(media.voice), voice: media.voice,
     });
     bodyField.value = '';
+    media.clear();
     resetReply();
     const sent = await deliverComment($('comments'), draft);
     if (!sent) throw new Error('Comment delivery failed');

@@ -612,3 +612,32 @@ svg.send-flight{
 
 .comment-delivery{font-size:.76rem;color:var(--muted)}
 .projects-site .comment-retry{background:var(--raised);color:var(--link);padding-inline:7px}
+
+.chat-compose-actions{justify-content:space-between;align-items:center;gap:5px}
+.chat-media-tools,.reaction-controls,.reaction-totals,.chat-voice-preview{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0}
+.chat-media-tools button,.chat-media-tools summary,.reaction-toggle,.reaction-chip{
+  cursor:pointer;border:1px solid var(--line);border-radius:8px;color:var(--link);background:var(--raised);padding:2px 6px;
+}
+.chat-media-status{font-size:.72rem;color:var(--muted)}
+.emoji-picker,.reaction-picker{position:relative}
+.emoji-picker summary,.reaction-picker summary{list-style:none}
+.emoji-picker summary::-webkit-details-marker,.reaction-picker summary::-webkit-details-marker{display:none}
+.emoji-grid,.reaction-options{
+  position:absolute;z-index:4;inset-inline-start:0;inset-block-end:calc(100% + 6px);
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:min(225px,calc(100vw - 95px));
+  gap:3px;padding:6px;background:var(--raised);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 7px 22px #102b4840;
+}
+.emoji-grid{max-height:190px;overflow:auto}
+.emoji-grid .emoji-option,.reaction-options .emoji-option{
+  padding:3px;border:0;background:transparent;cursor:pointer;font-size:1.12rem;line-height:1.4;
+}
+.emoji-option,.reaction-chip,.chat-bubble p,.chat-compose-box textarea{
+  font-family:"Pinar VF","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+}
+.emoji-option:hover,.reaction-chip[aria-pressed=true]{background:var(--chat-team);border-radius:6px}
+.reaction-picker .reaction-options{position:static;width:auto;max-width:100%;box-shadow:none}
+.reaction-controls{max-width:100%}
+.chat-voice audio,.chat-voice-preview audio{display:block;width:220px;max-width:100%;height:36px}
+.chat-voice-preview{padding:4px 8px}
+.emoji-option,.reaction-chip{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
