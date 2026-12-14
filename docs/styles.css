@@ -609,3 +609,6 @@ svg.send-flight{
 }
 .chat-send .send-label{white-space:nowrap}
 .chat-send:disabled .send-label{opacity:1}
+
+.comment-delivery{font-size:.76rem;color:var(--muted)}
+.projects-site .comment-retry{background:var(--raised);color:var(--link);padding-inline:7px}

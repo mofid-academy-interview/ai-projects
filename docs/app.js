@@ -464,9 +464,13 @@ function timeLabel(value) {
 }
 
 const discussions = new WeakMap();
+const pendingComments = new Map();
 
 function renderDiscussion(container, projectId, comments, onReply, onRemove) {
   discussions.set(container, { projectId, comments, onReply, onRemove });
+  const confirmedIds = new Set(comments.map((comment) => comment.id));
+  comments = [...comments, ...Array.from(pendingComments.values()).filter((comment) =>
+    comment.project_id === projectId && !confirmedIds.has(comment.id))];
   const count = container.parentElement.querySelector('.chat-count');
   count.hidden = !comments.length;
   count.textContent = number.format(comments.length) + ' پیام';
@@ -513,15 +517,29 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
     messageBody.dir = 'auto';
     row.append(messageBody);
     const actions = make('div', '', 'comment-actions');
-    const reply = make('button', 'پاسخ', 'reply-link');
-    reply.type = 'button';
-    reply.addEventListener('click', () => onReply(comment));
-    actions.append(reply);
-    if (onRemove) {
-      const remove = make('button', 'حذف نظر', 'reply-link remove-comment');
-      remove.type = 'button';
-      remove.addEventListener('click', () => onRemove(comment, remove));
-      actions.append(remove);
+    if (comment.delivery) {
+      const status = make('span', comment.delivery === 'sending' ? 'در حال ارسال' : 'ارسال ناموفق', 'comment-delivery');
+      status.setAttribute('role', 'status');
+      actions.append(status);
+      if (comment.delivery === 'failed') {
+        const retry = make('button', 'ارسال مجدد', 'reply-link comment-retry');
+        retry.type = 'button';
+        retry.addEventListener('click', () => {
+          void deliverComment(container, comment);
+        });
+        actions.append(retry);
+      }
+    } else {
+      const reply = make('button', 'پاسخ', 'reply-link');
+      reply.type = 'button';
+      reply.addEventListener('click', () => onReply(comment));
+      actions.append(reply);
+      if (onRemove) {
+        const remove = make('button', 'حذف نظر', 'reply-link remove-comment');
+        remove.type = 'button';
+        remove.addEventListener('click', () => onRemove(comment, remove));
+        actions.append(remove);
+      }
     }
     row.append(actions);
     message.append(avatar, row);
@@ -594,12 +612,15 @@ function finishCommentSend(button, success) {
   }, 1600));
 }
 
-function showNewMessage(container, comment) {
+function updateDiscussion(container, draft, saved, reveal = false) {
   const discussion = discussions.get(container);
-  if (discussion?.projectId !== comment.project_id) return;
-  const comments = [...discussion.comments.filter((row) => row.id !== comment.id), comment];
+  if (discussion?.projectId !== draft.project_id) return;
+  const comments = saved
+    ? [...discussion.comments.filter((comment) => comment.id !== saved.id), saved]
+    : discussion.comments;
   renderDiscussion(container, discussion.projectId, comments, discussion.onReply, discussion.onRemove);
-  const message = $('comment-' + comment.id);
+  if (!reveal) return;
+  const message = $('comment-' + (saved?.id ?? draft.id));
   if (!message || !container.contains(message)) return;
   message.classList.add('chat-message-new');
   const row = message.firstElementChild.getBoundingClientRect();
@@ -607,6 +628,28 @@ function showNewMessage(container, comment) {
   const offset = row.bottom > viewport.bottom ? row.bottom - viewport.bottom + 12
     : row.top < viewport.top ? row.top - viewport.top - 12 : 0;
   if (offset) container.scrollBy({ top: offset, behavior: 'instant' });
+}
+
+function createCommentDraft(entry, replyRole) {
+  return { ...entry, id: crypto.randomUUID(), created_at: new Date().toISOString(), reply_role: replyRole };
+}
+
+async function deliverComment(container, draft) {
+  if (pendingComments.get(draft.id)?.delivery === 'sending') return false;
+  const { id, project_id, parent_id, author_name, body } = draft;
+  const entry = { project_id, parent_id, author_name, body };
+  pendingComments.set(id, { ...draft, delivery: 'sending' });
+  updateDiscussion(container, draft, null, true);
+  try {
+    const saved = await publish('ai_comments', entry, commentFields);
+    pendingComments.delete(id);
+    updateDiscussion(container, draft, saved, true);
+    return true;
+  } catch {
+    pendingComments.set(id, { ...draft, delivery: 'failed' });
+    updateDiscussion(container, draft);
+    return false;
+  }
 }
 
 function renderUpdates(container, updates, project) {
@@ -1009,18 +1052,21 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
   setMessage('discussion-status', 'در حال ارسال…');
   try {
     const authorName = projectAccess.get(project.id) || (name() === 'کاربر' && admin ? 'مدیر' : name());
-    const comment = await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value }, commentFields);
+    const draft = createCommentDraft({ project_id: project.id, parent_id: target, author_name: authorName, body: field.value },
+      admin ? 'admin' : 'project_team');
+    field.value = '';
+    const sent = await deliverComment($('managed-comments'), draft);
+    if (!sent) throw new Error('Comment delivery failed');
     setBeamPhase?.('speaking');
     if (managedProjectId === project.id) {
       finishCommentSend(button, true);
       resetStaffReply();
-      showNewMessage($('managed-comments'), comment);
       setMessage('discussion-status', 'پاسخ رسمی ثبت شد.');
     }
   } catch {
     setBeamPhase?.('idle');
     finishCommentSend(button, false);
-    if (managedProjectId === project.id) setMessage('discussion-status', 'ثبت پاسخ انجام نشد.');
+    if (managedProjectId === project.id) setMessage('discussion-status', '');
   } finally {
     button.disabled = false;
     field.disabled = false;
@@ -1076,24 +1122,27 @@ $('comment-form')?.addEventListener('submit', async (event) => {
   button.querySelector('.send-label').textContent = 'در حال ارسال…';
   setMessage('comment-status', 'در حال ارسال…');
   try {
-    const comment = await publish('ai_comments', {
+    const draft = createCommentDraft({
       project_id: project.id,
       parent_id: parent,
       author_name: nameField.value,
       body: bodyField.value,
-    }, commentFields);
+    });
+    bodyField.value = '';
+    resetReply();
+    const sent = await deliverComment($('comments'), draft);
+    if (!sent) throw new Error('Comment delivery failed');
     setBeamPhase?.('speaking');
     if (active?.id === project.id) {
       finishCommentSend(button, true);
       bodyField.value = '';
       resetReply();
-      showNewMessage($('comments'), comment);
       setMessage('comment-status', 'نظر ثبت شد.');
     }
   } catch {
     setBeamPhase?.('idle');
     finishCommentSend(button, false);
-    if (active?.id === project.id) setMessage('comment-status', 'ارسال نظر انجام نشد. دوباره تلاش کنید.');
+    if (active?.id === project.id) setMessage('comment-status', '');
   } finally {
     button.disabled = false;
     nameField.disabled = false;
