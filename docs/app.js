@@ -1,4 +1,4 @@
-import { attachmentMessage, mountChatMedia, reactionOptions, voiceMessage } from './chat-media.js?v=attachments';
+import { attachmentMessage, mountChatMedia, reactionOptions, voiceMessage } from './chat-media.js?v=larger-files';
 import { flowChrome } from './flow-chrome.js';
 import { configuration } from './config.js';
 import { staffEmail, staffName } from './staff-identity.js';
@@ -575,7 +575,6 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
     return;
   }
   const previousScroll = container.scrollTop;
-  const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
   const entries = new Map();
   const thread = make('ol', '', 'comment-thread');
   if (!container.querySelector('.comment-thread')) thread.classList.add('chat-thread-enter');
@@ -596,19 +595,6 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
       meta.append(make('span', comment.reply_role === 'admin' ? 'پاسخ مدیر' : 'پاسخ تیم پروژه', 'reply-badge'));
     }
     row.append(meta);
-    if (comment.parent_id) {
-      const previous = commentsById.get(comment.parent_id);
-      if (previous) {
-        const replyTo = make('a', '', 'chat-quote');
-        replyTo.href = '#comment-' + previous.id;
-        const excerpt = make('span', previous.body.replace(/\s+/gu, ' ').slice(0, 120), 'chat-quote-excerpt');
-        excerpt.dir = 'auto';
-        replyTo.append(make('span', 'در پاسخ به ' + commentName(previous)), excerpt);
-        row.append(replyTo);
-      } else {
-        row.append(make('span', 'در پاسخ به نظر حذف‌شده', 'chat-quote'));
-      }
-    }
     const messageBody = make('p', comment.body);
     messageBody.dir = 'auto';
     if (!(comment.has_voice && comment.body === 'پیام صوتی') &&
@@ -629,7 +615,7 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
         actions.append(retry);
       }
     } else {
-      const reply = make('button', 'پاسخ', 'reply-link');
+      const reply = make('button', 'ریپلای', 'reply-link');
       reply.type = 'button';
       reply.addEventListener('click', () => onReply(comment));
       actions.append(reply);

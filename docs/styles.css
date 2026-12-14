@@ -398,9 +398,6 @@ body::before{background:radial-gradient(ellipse at 50% 0%,#24242e 0%,#09090b 57%
 .chat-bubble .comment-meta{gap:4px 8px;font-size:.82rem}
 .chat-bubble .date{font-size:.74rem}
 .chat-bubble p{color:var(--ink);font-size:.9rem;line-height:1.7}
-.chat-quote{min-width:0;display:grid;gap:1px;padding:4px 7px;border-inline-start:2px solid var(--chat-team-edge);border-radius:6px;background:var(--raised);color:var(--link);text-decoration:none;font-size:.75rem}
-a.chat-quote:hover{text-decoration:underline}
-.chat-quote-excerpt{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chat-bubble .comment-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px}
 .chat-bubble .reply-link{min-height:26px;padding:1px 6px;border-radius:7px;font-size:.78rem}
 .chat-bubble .reply-link:hover{background:var(--raised)}

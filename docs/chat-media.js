@@ -21,6 +21,7 @@ const icons = {
   stop: 'M6 6h12v12H6z',
   clip: 'M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4.2 4.2l-9 9a1 1 0 0 1-1.4-1.4l8-8',
 };
+const maxAttachmentBytes = 5 * 1024 * 1024;
 const fileTypes = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
   pdf: 'application/pdf', txt: 'text/plain', zip: 'application/zip',
@@ -182,8 +183,8 @@ export function mountChatMedia(form) {
     if (!file) return;
     clear();
     const mime = fileTypes[file.name.split('.').pop()?.toLowerCase()];
-    if (!mime || !file.size || file.size > 2097152) {
-      status.textContent = 'فایل پشتیبانی‌شده تا ۲ مگابایت انتخاب کنید.';
+    if (!mime || !file.size || file.size > maxAttachmentBytes) {
+      status.textContent = 'فایل پشتیبانی‌شده تا ۵ مگابایت انتخاب کنید.';
       return;
     }
     const attempt = generation;
