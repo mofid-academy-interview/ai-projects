@@ -590,6 +590,24 @@ async function manageOwnComment(container, comment, secret, deleting, control) {
   }
 }
 
+function commentActionIcon(label, deleting) {
+  const control = make('button', '', deleting ? 'reply-link remove-comment' : 'reply-link');
+  control.type = 'button';
+  control.title = label;
+  control.setAttribute('aria-label', label);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'width:16px;height:16px;vertical-align:middle';
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', deleting
+    ? 'M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6'
+    : 'm4 16 12-12a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Zm10-10 3 3');
+  svg.append(path);
+  control.append(svg);
+  return control;
+}
+
 function renderDiscussion(container, projectId, comments, onReply, onRemove) {
   discussions.set(container, { projectId, comments, onReply, onRemove });
   const confirmedIds = new Set(comments.map((comment) => comment.id));
@@ -660,15 +678,13 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
       const secret = client && commentSecret(comment.id);
       if (secret) {
         for (const [label, deleting] of [['ویرایش پیام', false], ['حذف پیام', true]]) {
-          const action = make('button', label, 'reply-link');
-          action.type = 'button';
+          const action = commentActionIcon(label, deleting);
           action.addEventListener('click', () => manageOwnComment(container, comment, secret, deleting, action));
           actions.append(action);
         }
       }
       if (onRemove && !secret) {
-        const remove = make('button', 'حذف نظر', 'reply-link remove-comment');
-        remove.type = 'button';
+        const remove = commentActionIcon('حذف نظر', true);
         remove.addEventListener('click', () => onRemove(comment, remove));
         actions.append(remove);
       }
