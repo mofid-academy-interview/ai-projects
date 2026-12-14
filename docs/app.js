@@ -1213,7 +1213,7 @@ $('editor-form')?.addEventListener('submit', async (event) => {
         savedVersionId = saved?.id || saved || savedVersionId;
       }
       if (savedVersionId && pdfFiles.length) {
-        for (const item of pdfFiles) {
+        for (const item of pdfFiles.slice(file ? 1 : 0)) {
           const path = await saveProjectPdf(project.id, item.file, (uploadedPath) => uploadedPath);
           const result = await client.from('ai_update_pdfs').insert({ update_id: savedVersionId, title: item.title || item.file.name.replace(/\\.pdf$/i, ''), url: projectPdfUrl(path), author_id: user.id });
           if (result.error) throw result.error;
