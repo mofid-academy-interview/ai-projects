@@ -47,6 +47,7 @@ let editorVersion;
 let mode;
 let parent;
 let routeVersion = 0;
+let activeUpdateId = null;
 
 function make(tag, value, className) {
   const node = document.createElement(tag);
@@ -88,6 +89,12 @@ function externalLink(node, value) {
 function projectUrl(id) {
   const url = new URL(siteUrl);
   if (id) url.searchParams.set('project', id);
+  return url.href;
+}
+
+function updateUrl(projectId, updateId) {
+  const url = new URL(projectUrl(projectId));
+  if (updateId) url.searchParams.set('update', updateId);
   return url.href;
 }
 
@@ -888,6 +895,11 @@ function renderUpdates(container, updates, project) {
     }
     row.append(timeLabel(timestamp(update)), title, make('p', update.body));
     row.id = 'update-' + update.id;
+    if (project) {
+      const thread = make('a', 'گفت‌وگوی این نسخه ↗', 'version-thread-link');
+      thread.href = updateUrl(project.id, update.id);
+      row.append(thread);
+    }
     const links = make('div', '', 'actions version-links');
     if (!project) {
       const reply = make('button', '↩', 'reply-link');
@@ -958,7 +970,10 @@ function renderDetail(project, updates, comments) {
   updateLink.hidden = !canManage(project);
 
   renderUpdates($('updates'), updates);
-  renderDiscussion($('comments'), project.id, comments, (comment) => {
+  const scopedComments = activeUpdateId
+    ? comments.filter((comment) => comment.update_id === activeUpdateId)
+    : comments.filter((comment) => !comment.update_id);
+  renderDiscussion($('comments'), project.id, scopedComments, (comment) => {
     if ($('comment-body').disabled) return;
     replyUpdate = null;
     parent = comment.id;
@@ -976,6 +991,7 @@ async function render() {
   if (demo) reloadDemo();
   const url = new URL(location.href);
   const id = url.searchParams.get('project');
+  activeUpdateId = url.searchParams.get('update');
   $('account-name').textContent = user ? name() : '';
   const commentNameField = $('comment-name');
   if (commentNameField) {
