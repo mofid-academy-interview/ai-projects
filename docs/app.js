@@ -899,7 +899,7 @@ function renderUpdates(container, updates, project) {
         replyUpdate = update;
         $('comment-label').textContent = 'پاسخ به آپدیت ' + update.title;
         $('cancel-reply').hidden = false;
-        ($('comment-name').value.trim() ? $('comment-body') : $('comment-name')).focus();
+        (user || $('comment-name').value.trim() ? $('comment-body') : $('comment-name')).focus();
       });
       links.append(reply);
     }
@@ -966,7 +966,7 @@ function renderDetail(project, updates, comments) {
     setMessage('comment-status', '');
     $('cancel-reply').hidden = false;
     const nameField = $('comment-name');
-    (nameField.value.trim() ? $('comment-body') : nameField).focus();
+    (user || nameField.value.trim() ? $('comment-body') : nameField).focus();
   });
 }
 
@@ -977,6 +977,12 @@ async function render() {
   const url = new URL(location.href);
   const id = url.searchParams.get('project');
   $('account-name').textContent = user ? name() : '';
+  const commentNameField = $('comment-name');
+  if (commentNameField) {
+    commentNameField.closest('.chat-name').hidden = Boolean(user);
+    commentNameField.disabled = Boolean(user);
+    commentNameField.required = !user;
+  }
   $('sign-out').hidden = !client || !user;
   if (isAdminPage) {
     const projects = user && !recoveringAdmin && !staffAccount?.must_change_password ? await read('ai_projects', readFields) : [];
@@ -1366,7 +1372,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
       project_id: project.id,
       parent_id: parent,
       update_id: replyUpdate?.id ?? null,
-      author_name: nameField.value,
+      author_name: user ? name() : nameField.value,
       body: bodyField.value || (media.attachment ? 'پیوست فایل' : 'پیام صوتی'),
       attachment: media.attachment, attachment_name: media.attachment?.name,
       has_voice: Boolean(media.voice), voice: media.voice,
@@ -1389,7 +1395,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
     if (active?.id === project.id) setMessage('comment-status', '');
   } finally {
     button.disabled = false;
-    nameField.disabled = false;
+    nameField.disabled = Boolean(user);
     bodyField.disabled = false;
     cancel.disabled = false;
   }
