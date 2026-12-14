@@ -651,3 +651,5 @@ svg.send-flight{
 .comment-editor textarea{width:100%;min-width:0}
 .comment-editor .actions{gap:6px}
 .comment-editor .button{min-height:28px;padding:3px 10px;font-size:.8rem}
+
+.version-thread-link{display:inline-flex;align-items:center;gap:.35rem;margin:.35rem 0 .65rem;color:var(--accent,#155e75);font-size:.84rem;font-weight:700;text-decoration:none}.version-thread-link:hover{text-decoration:underline}
