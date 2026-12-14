@@ -167,17 +167,19 @@ function publishDemo(table, entry) {
     lists[table].unshift(item);
   }
   saveDemo();
-  return id;
+  return item;
 }
 
-async function publish(table, entry) {
+async function publish(table, entry, fields) {
   if (demo) {
-    if (!navigator.locks) return publishDemo(table, entry);
-    return navigator.locks.request('mofid-ai-projects-demo', () => publishDemo(table, entry));
+    const item = navigator.locks
+      ? await navigator.locks.request('mofid-ai-projects-demo', () => publishDemo(table, entry))
+      : publishDemo(table, entry);
+    return fields ? item : item.id;
   }
-  const { data, error } = await client.from(table).insert(entry).select('id').single();
+  const { data, error } = await client.from(table).insert(entry).select(fields ?? 'id').single();
   if (error) throw error;
-  return data.id;
+  return fields ? data : data.id;
 }
 
 function canManage(project) {
@@ -371,7 +373,7 @@ async function renderManage(projects, version, requestedId) {
   renderUpdates($('managed-versions'), updates, nextProject);
   $('managed-version-count').textContent = number.format(updates.length);
   $('managed-version-count').hidden = !updates.length;
-  renderDiscussion($('managed-comments'), comments, openStaffReply, admin ? removeComment : null);
+  renderDiscussion($('managed-comments'), nextProject.id, comments, openStaffReply, admin ? removeComment : null);
   $('project-editors').replaceChildren(...editors.map((editor) => {
     const row = make('li', '', 'editor-row');
     const button = make('button', 'لغو دسترسی', 'button secondary');
@@ -461,7 +463,10 @@ function timeLabel(value) {
   return time;
 }
 
-function renderDiscussion(container, comments, onReply, onRemove) {
+const discussions = new WeakMap();
+
+function renderDiscussion(container, projectId, comments, onReply, onRemove) {
+  discussions.set(container, { projectId, comments, onReply, onRemove });
   const count = container.parentElement.querySelector('.chat-count');
   count.hidden = !comments.length;
   count.textContent = number.format(comments.length) + ' پیام';
@@ -542,32 +547,43 @@ function renderDiscussion(container, comments, onReply, onRemove) {
 
 const sendConfirmations = new WeakMap();
 
-function confirmCommentSend(button) {
-  clearTimeout(sendConfirmations.get(button));
+function launchCommentPlane(button) {
   const plane = button.querySelector('.send-plane');
-  const label = button.querySelector('.send-label');
   const bounds = plane.getBoundingClientRect();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && bounds.width && plane.animate) {
+    const size = 30;
+    const distance = Math.min(136, Math.max(35, window.innerWidth - bounds.right - size));
     const copy = plane.cloneNode(true);
     copy.classList.add('send-flight');
     copy.setAttribute('aria-hidden', 'true');
     Object.assign(copy.style, {
-      left: bounds.left + 'px', top: bounds.top + 'px',
-      width: bounds.width + 'px', height: bounds.height + 'px',
+      left: (bounds.left + (bounds.width - size) / 2) + 'px',
+      top: (bounds.top + (bounds.height - size) / 2) + 'px',
+      width: size + 'px', height: size + 'px',
     });
     document.body.append(copy);
     const frames = Array.from({ length: 17 }, (_, index) => {
       const t = index / 16;
-      const x = 72 * (1 - t) * t + 84 * t * t;
-      const y = -52 * t * t;
-      const heading = Math.atan2(-104 * t, 72 + 24 * t);
+      const x = distance * (.75 * t + .25 * t * t);
+      const y = -96 * t * t;
+      const heading = Math.atan2(-192 * t, distance * (.75 + .5 * t));
       return {
         transform: `translate(${x}px,${y}px) rotate(${heading}rad) scale(${1 - .25 * t})`,
-        opacity: Math.min(1, (1 - t) / .45),
+        opacity: Math.min(1, (1 - t) / .26),
       };
     });
-    copy.animate(frames, { duration: 450, easing: 'cubic-bezier(.45,-.25,.8,.4)' })
+    copy.animate(frames, { duration: 850, easing: 'cubic-bezier(.22,.65,.38,1)' })
       .finished.then(() => copy.remove(), () => copy.remove());
+  }
+}
+
+function finishCommentSend(button, success) {
+  clearTimeout(sendConfirmations.get(button));
+  const label = button.querySelector('.send-label');
+  if (!success) {
+    delete button.dataset.sent;
+    label.textContent = button.getAttribute('aria-label');
+    return;
   }
   button.dataset.sent = 'true';
   label.textContent = 'ارسال شد';
@@ -578,14 +594,19 @@ function confirmCommentSend(button) {
   }, 1600));
 }
 
-function showNewMessage(container, id) {
-  const message = $('comment-' + id);
+function showNewMessage(container, comment) {
+  const discussion = discussions.get(container);
+  if (discussion?.projectId !== comment.project_id) return;
+  const comments = [...discussion.comments.filter((row) => row.id !== comment.id), comment];
+  renderDiscussion(container, discussion.projectId, comments, discussion.onReply, discussion.onRemove);
+  const message = $('comment-' + comment.id);
   if (!message || !container.contains(message)) return;
   message.classList.add('chat-message-new');
-  message.scrollIntoView({
-    block: 'nearest',
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-  });
+  const row = message.firstElementChild.getBoundingClientRect();
+  const viewport = container.getBoundingClientRect();
+  const offset = row.bottom > viewport.bottom ? row.bottom - viewport.bottom + 12
+    : row.top < viewport.top ? row.top - viewport.top - 12 : 0;
+  if (offset) container.scrollBy({ top: offset, behavior: 'instant' });
 }
 
 function renderUpdates(container, updates, project) {
@@ -660,7 +681,7 @@ function renderDetail(project, updates, comments) {
   updateLink.hidden = !canManage(project);
 
   renderUpdates($('updates'), updates);
-  renderDiscussion($('comments'), comments, (comment) => {
+  renderDiscussion($('comments'), project.id, comments, (comment) => {
     if ($('comment-body').disabled) return;
     parent = comment.id;
     $('comment-label').textContent = 'پاسخ به ' + commentName(comment);
@@ -981,22 +1002,24 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
   field.disabled = true;
   cancel.disabled = true;
   setBeamPhase?.('thinking');
+  clearTimeout(sendConfirmations.get(button));
+  delete button.dataset.sent;
+  launchCommentPlane(button);
+  button.querySelector('.send-label').textContent = 'در حال ارسال…';
   setMessage('discussion-status', 'در حال ارسال…');
   try {
     const authorName = projectAccess.get(project.id) || (name() === 'کاربر' && admin ? 'مدیر' : name());
-    const id = await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value });
+    const comment = await publish('ai_comments', { project_id: project.id, parent_id: target, author_name: authorName, body: field.value }, commentFields);
     setBeamPhase?.('speaking');
     if (managedProjectId === project.id) {
-      confirmCommentSend(button);
+      finishCommentSend(button, true);
       resetStaffReply();
-      await render().catch(showFailure);
-      if (managedProjectId === project.id) {
-        showNewMessage($('managed-comments'), id);
-        setMessage('discussion-status', 'پاسخ رسمی ثبت شد.');
-      }
+      showNewMessage($('managed-comments'), comment);
+      setMessage('discussion-status', 'پاسخ رسمی ثبت شد.');
     }
   } catch {
     setBeamPhase?.('idle');
+    finishCommentSend(button, false);
     if (managedProjectId === project.id) setMessage('discussion-status', 'ثبت پاسخ انجام نشد.');
   } finally {
     button.disabled = false;
@@ -1047,27 +1070,29 @@ $('comment-form')?.addEventListener('submit', async (event) => {
   bodyField.disabled = true;
   cancel.disabled = true;
   setBeamPhase?.('thinking');
+  clearTimeout(sendConfirmations.get(button));
+  delete button.dataset.sent;
+  launchCommentPlane(button);
+  button.querySelector('.send-label').textContent = 'در حال ارسال…';
   setMessage('comment-status', 'در حال ارسال…');
   try {
-    const id = await publish('ai_comments', {
+    const comment = await publish('ai_comments', {
       project_id: project.id,
       parent_id: parent,
       author_name: nameField.value,
       body: bodyField.value,
-    });
+    }, commentFields);
     setBeamPhase?.('speaking');
     if (active?.id === project.id) {
-      confirmCommentSend(button);
+      finishCommentSend(button, true);
       bodyField.value = '';
       resetReply();
-      await render().catch(showFailure);
-      if (active?.id === project.id) {
-        showNewMessage($('comments'), id);
-        setMessage('comment-status', 'نظر ثبت شد.');
-      }
+      showNewMessage($('comments'), comment);
+      setMessage('comment-status', 'نظر ثبت شد.');
     }
   } catch {
     setBeamPhase?.('idle');
+    finishCommentSend(button, false);
     if (active?.id === project.id) setMessage('comment-status', 'ارسال نظر انجام نشد. دوباره تلاش کنید.');
   } finally {
     button.disabled = false;

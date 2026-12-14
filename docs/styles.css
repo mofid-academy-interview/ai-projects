@@ -597,3 +597,15 @@ a.chat-quote:hover{text-decoration:underline}
 .chat-send .send-check,.chat-send[data-sent=true] .send-plane{visibility:hidden}
 .chat-send[data-sent=true] .send-check{visibility:visible}
 .send-flight{position:fixed;z-index:1000;color:#3786cf;pointer-events:none;filter:drop-shadow(0 0 5px #6dbaff99)}
+
+svg.send-flight{
+  padding:3px;
+  color:white;
+  background:#17649d;
+  border:1px solid #b6e5ff;
+  border-radius:50%;
+  box-shadow:0 3px 14px #23578080;
+  filter:none;
+}
+.chat-send .send-label{white-space:nowrap}
+.chat-send:disabled .send-label{opacity:1}
