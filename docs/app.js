@@ -14,7 +14,7 @@ const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
 const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path,status_report_path';
-const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role,has_voice,attachment_name,update_id';
+const commentFields = 'id,project_id,parent_id,body,author_name,author_id,created_at,reply_role,has_voice,attachment_name,update_id';
 const versionFields = 'id,project_id,title,body,url,created_at,announced_at,version,pdf_path';
 const projectPdfBucket = 'ai-project-guides';
 const projectPdfs = [
@@ -570,9 +570,53 @@ function commentSecret(id) {
   try { return localStorage.getItem('ai-comment-owner:' + id); } catch { return null; }
 }
 
-async function manageOwnComment(container, comment, secret, deleting, control) {
-  const body = deleting ? null : prompt('ویرایش پیام', comment.body)?.trim();
-  if (deleting ? !confirm('این پیام حذف شود؟') : !body || body.length > 2000 || body === comment.body) return;
+function openCommentEditor(row, comment, control, save) {
+  if (row.querySelector('.comment-editor')) return;
+  const form = make('form', '', 'comment-editor');
+  const input = make('textarea');
+  input.value = comment.body;
+  input.maxLength = 2000;
+  input.required = true;
+  input.rows = 3;
+  input.dir = 'auto';
+  input.setAttribute('aria-label', 'متن پیام');
+  const buttons = make('div', '', 'actions');
+  const submit = make('button', 'ذخیره', 'button primary');
+  submit.type = 'submit';
+  const cancel = make('button', 'لغو', 'button secondary');
+  cancel.type = 'button';
+  const body = row.querySelector(':scope > p');
+  if (body) body.hidden = true;
+  control.disabled = true;
+  const close = () => {
+    form.remove();
+    if (body) body.hidden = false;
+    control.disabled = false;
+    control.focus();
+  };
+  cancel.addEventListener('click', close);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    if (text === comment.body) { close(); return; }
+    cancel.disabled = true;
+    input.readOnly = true;
+    await save(text, submit);
+    if (form.isConnected) {
+      cancel.disabled = false;
+      input.readOnly = false;
+      input.focus();
+    }
+  });
+  buttons.append(submit, cancel);
+  form.append(input, buttons);
+  row.insertBefore(form, row.querySelector(':scope > .comment-actions, :scope > .chat-actions'));
+  input.focus();
+}
+
+async function manageOwnComment(container, comment, secret, deleting, control, body = null) {
+  if (deleting && !confirm('این پیام حذف شود؟')) return;
   control.disabled = true;
   try {
     const { data, error } = await client.rpc('ai_manage_own_comment', {
@@ -676,14 +720,19 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
       reply.addEventListener('click', () => onReply(comment));
       actions.append(reply);
       const secret = client && commentSecret(comment.id);
-      if (secret) {
+      const ownsMessage = client && (secret || (user && comment.author_id === user.id));
+      if (ownsMessage) {
         for (const [label, deleting] of [['ویرایش پیام', false], ['حذف پیام', true]]) {
           const action = commentActionIcon(label, deleting);
-          action.addEventListener('click', () => manageOwnComment(container, comment, secret, deleting, action));
+          action.addEventListener('click', () => {
+            if (deleting) void manageOwnComment(container, comment, secret, true, action);
+            else openCommentEditor(row, comment, action,
+              (body, submit) => manageOwnComment(container, comment, secret, false, submit, body));
+          });
           actions.append(action);
         }
       }
-      if (onRemove && !secret) {
+      if (onRemove && !ownsMessage) {
         const remove = commentActionIcon('حذف نظر', true);
         remove.addEventListener('click', () => onRemove(comment, remove));
         actions.append(remove);

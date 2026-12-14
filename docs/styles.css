@@ -646,3 +646,8 @@ svg.send-flight{
 .chat-attachment img{display:block;max-width:min(100%,280px);max-height:240px;object-fit:contain;border-radius:8px}
 .attachment-open,.attachment-download,.chat-voice-preview{overflow-wrap:anywhere}
 .project-icon>svg{width:20px;height:20px}
+
+.comment-editor{display:grid;gap:6px;margin-block:4px}
+.comment-editor textarea{width:100%;min-width:0}
+.comment-editor .actions{gap:6px}
+.comment-editor .button{min-height:28px;padding:3px 10px;font-size:.8rem}
