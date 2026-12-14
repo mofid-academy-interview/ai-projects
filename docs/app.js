@@ -917,11 +917,15 @@ function renderUpdates(container, updates, project) {
     }
 
     const link = make('a', 'لینک گزارش ↗', 'external');
-    const attachment = make('a', 'PDF نسخه ↗', 'external');
     externalLink(link, update.url);
-    externalLink(attachment, projectPdfUrl(update.pdf_path));
     if (!link.hidden) links.append(link);
-    if (!attachment.hidden) links.append(attachment);
+    const pdfs = Array.isArray(update.pdfs) ? update.pdfs : [];
+    if (update.pdf_path) pdfs.unshift({ title: 'PDF نسخه', path: update.pdf_path });
+    for (const pdf of pdfs) {
+      const attachment = make('a', (pdf.title || 'PDF نسخه') + ' ↗', 'external pdf-version-link');
+      externalLink(attachment, projectPdfUrl(pdf.path || pdf.url));
+      if (!attachment.hidden) links.append(attachment);
+    }
     if (project && canEditVersion(project, update)) {
       const edit = make('button', 'ویرایش نسخه', 'button secondary version-edit');
       edit.type = 'button';
@@ -1042,12 +1046,20 @@ async function render() {
     return;
   }
   const project = active;
-  const [updates, comments] = await Promise.all([
+  const [updates, comments, pdfRows] = await Promise.all([
     read('ai_updates', versionFields, id),
     read('ai_comments', commentFields, id),
+    read('ai_update_pdfs', 'id,update_id,title,url,created_at', id),
   ]);
   if (version !== routeVersion) return;
   document.title = project.title + ' | آکادمی مفید';
+  const pdfsByUpdate = new Map();
+  for (const pdf of pdfRows) {
+    const rows = pdfsByUpdate.get(pdf.update_id) || [];
+    rows.push(pdf);
+    pdfsByUpdate.set(pdf.update_id, rows);
+  }
+  updates.forEach((update) => { update.pdfs = pdfsByUpdate.get(update.id) || []; });
   renderDetail(project, updates, comments);
   if (projectChanged && url.hash === '#' + feedbackSectionId) {
     $(feedbackSectionId).scrollIntoView({ block: 'start' });
