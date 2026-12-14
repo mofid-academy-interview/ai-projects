@@ -1,4 +1,4 @@
-import { mountChatMedia, reactionOptions, voiceMessage } from './chat-media.js';
+import { attachmentMessage, mountChatMedia, reactionOptions, voiceMessage } from './chat-media.js?v=attachments';
 import { flowChrome } from './flow-chrome.js';
 import { configuration } from './config.js';
 import { staffEmail, staffName } from './staff-identity.js';
@@ -14,7 +14,7 @@ const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
 const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path,status_report_path';
-const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role,has_voice';
+const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role,has_voice,attachment_name';
 const versionFields = 'id,project_id,title,body,url,created_at,announced_at,version,pdf_path';
 const projectPdfBucket = 'ai-project-guides';
 const projectPdfs = [
@@ -434,7 +434,14 @@ function renderBoard(projects) {
       icon.classList.add('project-logo');
       icon.append(image);
     } else {
-      icon.textContent = project.title.trim().charAt(0);
+      const marks = ['chip', 'network', 'layers', 'orbit'];
+      const index = Array.from(project.id).reduce((hash, char) => (hash + char.charCodeAt(0)) % marks.length, 0);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const mark = document.createElementNS(svg.namespaceURI, 'use');
+      mark.setAttribute('href', new URL('assets/project-marks.svg#' + marks[index], siteUrl).href);
+      svg.setAttribute('aria-hidden', 'true');
+      svg.append(mark);
+      icon.append(svg);
     }
     card.querySelector('.description').textContent = project.description;
     card.querySelector('.date').textContent = formatDate.format(new Date(project.created_at));
@@ -543,6 +550,12 @@ function reactionControls(container, projectId, commentId) {
   return group;
 }
 
+async function readAttachment(commentId) {
+  const { data, error } = await client.rpc('ai_get_attachment', { p_comment: commentId }).single();
+  if (error || !data) throw error ?? new Error('Attachment unavailable');
+  return data;
+}
+
 async function readVoice(commentId) {
   const { data, error } = await client.rpc('ai_get_voice', { p_comment: commentId }).single();
   if (error || !data) throw error ?? new Error('Voice unavailable');
@@ -598,8 +611,10 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
     }
     const messageBody = make('p', comment.body);
     messageBody.dir = 'auto';
-    if (!comment.has_voice || comment.body !== 'پیام صوتی') row.append(messageBody);
+    if (!(comment.has_voice && comment.body === 'پیام صوتی') &&
+        !(comment.attachment_name && comment.body === 'پیوست فایل')) row.append(messageBody);
     if (comment.has_voice) row.append(voiceMessage(comment, readVoice));
+    if (comment.attachment_name) row.append(attachmentMessage(comment, readAttachment));
     const actions = make('div', '', 'comment-actions');
     if (comment.delivery) {
       const status = make('span', comment.delivery === 'sending' ? 'در حال ارسال' : 'ارسال ناموفق', 'comment-delivery');
@@ -729,7 +744,14 @@ async function deliverComment(container, draft) {
   updateDiscussion(container, draft, null, true);
   try {
     let saved;
-    if (draft.voice && client) {
+    if (draft.attachment && client) {
+      const { data, error } = await client.rpc('ai_post_attachment', {
+        p_project: project_id, p_parent: parent_id, p_name: author_name, p_body: body,
+        p_filename: draft.attachment.name, p_mime: draft.attachment.mime, p_file: draft.attachment.payload,
+      }).single();
+      if (error || !data) throw error ?? new Error('Attachment unavailable');
+      saved = data;
+    } else if (draft.voice && client) {
       const { data, error } = await client.rpc('ai_post_voice', {
         p_project: project_id, p_parent: parent_id, p_name: author_name, p_body: body,
         p_mime: draft.voice.mime, p_audio: draft.voice.audio,
@@ -737,7 +759,8 @@ async function deliverComment(container, draft) {
       if (error || !data) throw error ?? new Error('Voice unavailable');
       saved = data;
     } else {
-      saved = await publish('ai_comments', draft.voice ? { ...entry, has_voice: true, voice: draft.voice } : entry, commentFields);
+      saved = await publish('ai_comments', draft.voice ? { ...entry, has_voice: true, voice: draft.voice }
+        : draft.attachment ? { ...entry, attachment_name: draft.attachment.name, attachment: draft.attachment } : entry, commentFields);
     }
     pendingComments.delete(id);
     updateDiscussion(container, draft, saved, true);
@@ -1150,7 +1173,8 @@ $('staff-reply-form')?.addEventListener('submit', async (event) => {
   setMessage('discussion-status', 'در حال ارسال…');
   try {
     const authorName = projectAccess.get(project.id) || (name() === 'کاربر' && admin ? 'مدیر' : name());
-    const draft = createCommentDraft({ project_id: project.id, parent_id: target, author_name: authorName, body: field.value || 'پیام صوتی',
+    const draft = createCommentDraft({ project_id: project.id, parent_id: target, author_name: authorName, body: field.value || (media.attachment ? 'پیوست فایل' : 'پیام صوتی'),
+      attachment: media.attachment, attachment_name: media.attachment?.name,
       has_voice: Boolean(media.voice), voice: media.voice },
       admin ? 'admin' : 'project_team');
     field.value = '';
@@ -1227,7 +1251,8 @@ $('comment-form')?.addEventListener('submit', async (event) => {
       project_id: project.id,
       parent_id: parent,
       author_name: nameField.value,
-      body: bodyField.value || 'پیام صوتی',
+      body: bodyField.value || (media.attachment ? 'پیوست فایل' : 'پیام صوتی'),
+      attachment: media.attachment, attachment_name: media.attachment?.name,
       has_voice: Boolean(media.voice), voice: media.voice,
     });
     bodyField.value = '';
