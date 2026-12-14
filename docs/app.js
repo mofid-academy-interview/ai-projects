@@ -969,7 +969,7 @@ function renderDetail(project, updates, comments) {
   updateLink.href = updateUrl.href;
   updateLink.hidden = !canManage(project);
 
-  renderUpdates($('updates'), updates);
+  renderUpdates($('updates'), updates, project);
   const scopedComments = activeUpdateId
     ? comments.filter((comment) => comment.update_id === activeUpdateId)
     : comments.filter((comment) => !comment.update_id);
