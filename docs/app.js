@@ -14,7 +14,7 @@ const demo = !connected;
 const formatDate = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const number = new Intl.NumberFormat('fa-IR');
 const readFields = 'id,title,description,url,author_id,author_name,created_at,guide_path,status_report_path';
-const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role,has_voice,attachment_name';
+const commentFields = 'id,project_id,parent_id,body,author_name,created_at,reply_role,has_voice,attachment_name,update_id';
 const versionFields = 'id,project_id,title,body,url,created_at,announced_at,version,pdf_path';
 const projectPdfBucket = 'ai-project-guides';
 const projectPdfs = [
@@ -456,7 +456,9 @@ function renderBoard(projects) {
   $('projects').replaceChildren(...rows);
 }
 
+let replyUpdate = null;
 function resetReply() {
+  replyUpdate = null;
   parent = null;
   $('comment-label').textContent = 'نظر شما';
   $('cancel-reply').hidden = true;
@@ -562,6 +564,32 @@ async function readVoice(commentId) {
   return data;
 }
 
+const ownCommentSecrets = new Map();
+function commentSecret(id) {
+  if (ownCommentSecrets.has(id)) return ownCommentSecrets.get(id);
+  try { return localStorage.getItem('ai-comment-owner:' + id); } catch { return null; }
+}
+
+async function manageOwnComment(container, comment, secret, deleting, control) {
+  const body = deleting ? null : prompt('ویرایش پیام', comment.body)?.trim();
+  if (deleting ? !confirm('این پیام حذف شود؟') : !body || body.length > 2000 || body === comment.body) return;
+  control.disabled = true;
+  try {
+    const { data, error } = await client.rpc('ai_manage_own_comment', {
+      p_comment: comment.id, p_secret: secret, p_body: body, p_delete: deleting,
+    });
+    if (error || !data) throw error ?? new Error('Comment unavailable');
+    const discussion = discussions.get(container);
+    if (discussion?.projectId !== comment.project_id) return;
+    const comments = deleting ? discussion.comments.filter((item) => item.id !== comment.id)
+      : discussion.comments.map((item) => item.id === comment.id ? { ...item, body } : item);
+    renderDiscussion(container, discussion.projectId, comments, discussion.onReply, discussion.onRemove);
+  } catch {
+    setMessage(container.id === 'comments' ? 'comment-status' : 'discussion-status', 'تغییر پیام انجام نشد.');
+    control.disabled = false;
+  }
+}
+
 function renderDiscussion(container, projectId, comments, onReply, onRemove) {
   discussions.set(container, { projectId, comments, onReply, onRemove });
   const confirmedIds = new Set(comments.map((comment) => comment.id));
@@ -595,6 +623,14 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
       meta.append(make('span', comment.reply_role === 'admin' ? 'پاسخ مدیر' : 'پاسخ تیم پروژه', 'reply-badge'));
     }
     row.append(meta);
+    if (comment.update_id) {
+      const updateLink = make('a', 'پاسخ به آپدیت ↗', 'reply-link');
+      updateLink.href = isAdminPage
+        ? projectUrl(projectId) + '#update-' + comment.update_id
+        : '#update-' + comment.update_id;
+      row.append(updateLink);
+    }
+
     const messageBody = make('p', comment.body);
     messageBody.dir = 'auto';
     if (!(comment.has_voice && comment.body === 'پیام صوتی') &&
@@ -621,7 +657,16 @@ function renderDiscussion(container, projectId, comments, onReply, onRemove) {
       reply.type = 'button';
       reply.addEventListener('click', () => onReply(comment));
       actions.append(reply);
-      if (onRemove) {
+      const secret = client && commentSecret(comment.id);
+      if (secret) {
+        for (const [label, deleting] of [['ویرایش پیام', false], ['حذف پیام', true]]) {
+          const action = make('button', label, 'reply-link');
+          action.type = 'button';
+          action.addEventListener('click', () => manageOwnComment(container, comment, secret, deleting, action));
+          actions.append(action);
+        }
+      }
+      if (onRemove && !secret) {
         const remove = make('button', 'حذف نظر', 'reply-link remove-comment');
         remove.type = 'button';
         remove.addEventListener('click', () => onRemove(comment, remove));
@@ -721,7 +766,7 @@ function updateDiscussion(container, draft, saved, reveal = false) {
 }
 
 function createCommentDraft(entry, replyRole) {
-  return { ...entry, id: crypto.randomUUID(), created_at: new Date().toISOString(), reply_role: replyRole };
+  return { ...entry, id: crypto.randomUUID(), secret: crypto.randomUUID(), created_at: new Date().toISOString(), reply_role: replyRole };
 }
 
 async function deliverComment(container, draft) {
@@ -732,23 +777,23 @@ async function deliverComment(container, draft) {
   updateDiscussion(container, draft, null, true);
   try {
     let saved;
-    if (draft.attachment && client) {
-      const { data, error } = await client.rpc('ai_post_attachment', {
-        p_project: project_id, p_parent: parent_id, p_name: author_name, p_body: body,
-        p_filename: draft.attachment.name, p_mime: draft.attachment.mime, p_file: draft.attachment.payload,
+    if (client) {
+      const { data, error } = await client.rpc('ai_post_managed_comment', {
+        p_project: project_id, p_parent: parent_id, p_update: draft.update_id ?? null,
+        p_name: author_name, p_body: body, p_secret: draft.secret,
+        p_kind: draft.attachment ? 'attachment' : draft.voice ? 'voice' : 'text',
+        p_mime: draft.attachment?.mime ?? draft.voice?.mime ?? null,
+        p_data: draft.attachment?.payload ?? draft.voice?.audio ?? null,
+        p_filename: draft.attachment?.name ?? null,
       }).single();
-      if (error || !data) throw error ?? new Error('Attachment unavailable');
+      if (error || !data) throw error ?? new Error('Comment unavailable');
       saved = data;
-    } else if (draft.voice && client) {
-      const { data, error } = await client.rpc('ai_post_voice', {
-        p_project: project_id, p_parent: parent_id, p_name: author_name, p_body: body,
-        p_mime: draft.voice.mime, p_audio: draft.voice.audio,
-      }).single();
-      if (error || !data) throw error ?? new Error('Voice unavailable');
-      saved = data;
+      ownCommentSecrets.set(saved.id, draft.secret);
+      try { localStorage.setItem('ai-comment-owner:' + saved.id, draft.secret); } catch {}
     } else {
-      saved = await publish('ai_comments', draft.voice ? { ...entry, has_voice: true, voice: draft.voice }
-        : draft.attachment ? { ...entry, attachment_name: draft.attachment.name, attachment: draft.attachment } : entry, commentFields);
+      saved = await publish('ai_comments', { ...entry, update_id: draft.update_id,
+        has_voice: Boolean(draft.voice), voice: draft.voice, attachment_name: draft.attachment?.name,
+        attachment: draft.attachment }, commentFields);
     }
     pendingComments.delete(id);
     updateDiscussion(container, draft, saved, true);
@@ -777,7 +822,23 @@ function renderUpdates(container, updates, project) {
       title.append(badge);
     }
     row.append(timeLabel(timestamp(update)), title, make('p', update.body));
+    row.id = 'update-' + update.id;
     const links = make('div', '', 'actions version-links');
+    if (!project) {
+      const reply = make('button', '↩', 'reply-link');
+      reply.type = 'button';
+      reply.setAttribute('aria-label', 'پاسخ به آپدیت ' + update.title);
+      reply.addEventListener('click', () => {
+        if ($('comment-body').disabled) return;
+        parent = null;
+        replyUpdate = update;
+        $('comment-label').textContent = 'پاسخ به آپدیت ' + update.title;
+        $('cancel-reply').hidden = false;
+        ($('comment-name').value.trim() ? $('comment-body') : $('comment-name')).focus();
+      });
+      links.append(reply);
+    }
+
     const link = make('a', 'لینک گزارش ↗', 'external');
     const attachment = make('a', 'PDF نسخه ↗', 'external');
     externalLink(link, update.url);
@@ -834,6 +895,7 @@ function renderDetail(project, updates, comments) {
   renderUpdates($('updates'), updates);
   renderDiscussion($('comments'), project.id, comments, (comment) => {
     if ($('comment-body').disabled) return;
+    replyUpdate = null;
     parent = comment.id;
     $('comment-label').textContent = 'پاسخ به ' + commentName(comment);
     setMessage('comment-status', '');
@@ -1238,6 +1300,7 @@ $('comment-form')?.addEventListener('submit', async (event) => {
     const draft = createCommentDraft({
       project_id: project.id,
       parent_id: parent,
+      update_id: replyUpdate?.id ?? null,
       author_name: nameField.value,
       body: bodyField.value || (media.attachment ? 'پیوست فایل' : 'پیام صوتی'),
       attachment: media.attachment, attachment_name: media.attachment?.name,
