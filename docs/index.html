@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#edf3ff">
   <title>AI Projects | آکادمی مفید</title>
   <link rel="icon" href="./assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="./styles.css?v=version-editing">
-  <script type="module" src="./app.js?v=version-editing"></script>
+  <link rel="stylesheet" href="./styles.css?v=flow-button">
+  <script type="module" src="./app.js?v=flow-button"></script>
   <link rel="stylesheet" href="./home.css?v=detail-glow">
   <script type="module" src="./home.js?v=detail-glow"></script>
 </head>
@@ -64,7 +64,7 @@
           <header class="version-heading">
             <span class="version-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.7 6.4M3 12V6m0 6h6m3-5v5l3 2"/></svg></span>
             <h2>نسخه‌ها و گزارش‌ها</h2>
-            <a id="new-update" class="button secondary" href="./admin/" hidden>ثبت نسخه</a>
+            <a id="new-update" data-flow-tone="version" class="button secondary" href="./admin/" hidden>ثبت نسخه</a>
           </header>
           <div id="updates"></div>
         </section>
@@ -87,7 +87,7 @@
               </div>
               <textarea id="comment-body" name="body" rows="2" maxlength="2000" dir="auto" required></textarea>
               <div class="chat-compose-actions">
-                <button type="submit" class="button primary chat-send">
+                <button type="submit" class="button primary chat-send" data-flow-tone="chat">
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
                   ارسال نظر
                 </button>

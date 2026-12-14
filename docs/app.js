@@ -1,3 +1,4 @@
+import { flowChrome } from './flow-chrome.js';
 import { configuration } from './config.js';
 import { staffEmail, staffName } from './staff-identity.js';
 import { mountHandoffBeam } from './handoff-beam.js';
@@ -392,6 +393,19 @@ function normalize(text) {
   return String(text).normalize('NFKC').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200c/g, ' ');
 }
 
+function applyFlowButton(control, tone = 'link') {
+  const label = make('span', control.textContent.trim(), 'flow-label');
+  control.classList.add('flow-button');
+  control.dataset.flowTone = tone;
+  control.replaceChildren(label);
+  label.insertAdjacentHTML('beforebegin', flowChrome);
+  return label;
+}
+
+for (const control of document.querySelectorAll('[data-flow-tone]')) {
+  applyFlowButton(control, control.dataset.flowTone);
+}
+
 function renderBoard(projects) {
   const query = normalize($('search').value.trim());
   const found = projects.filter((project) => normalize([project.title, project.description, project.author_name].join(' ')).includes(query));
@@ -424,6 +438,8 @@ function renderBoard(projects) {
     feedbackUrl.hash = feedbackSectionId;
     card.querySelector('.feedback-link').href = feedbackUrl.href;
     externalLink(card.querySelector('.external'), project.url);
+    applyFlowButton(card.querySelector('.external'));
+    applyFlowButton(card.querySelector('.feedback-link'), 'chat');
     return card;
   });
   $('projects').replaceChildren(...rows);
@@ -561,6 +577,7 @@ function renderUpdates(container, updates, project) {
     if (project && canEditVersion(project, update)) {
       const edit = make('button', 'ویرایش نسخه', 'button secondary version-edit');
       edit.type = 'button';
+      applyFlowButton(edit, 'version');
       edit.setAttribute('aria-label', 'ویرایش نسخه ' + (update.version || update.title));
       edit.addEventListener('click', () => openEditor('edit-version', project, update));
       links.append(edit);
@@ -578,17 +595,20 @@ function renderDetail(project, updates, comments) {
   const actions = make('div', '', 'actions');
   const source = make('a', 'باز کردن لینک پروژه ↗', 'button primary');
   externalLink(source, project.url);
+  applyFlowButton(source);
   actions.append(source);
   for (const { column, title } of projectPdfs) {
     const link = make('a', title + ' ↗', 'button secondary');
     externalLink(link, projectPdfUrl(project[column]));
+    applyFlowButton(link, column === 'status_report_path' ? 'report' : 'link');
     actions.append(link);
   }
   const share = make('button', 'کپی لینک صفحه', 'button secondary');
+  const shareLabel = applyFlowButton(share, 'copy');
   share.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(projectUrl(project.id));
-      share.textContent = 'کپی شد';
+      shareLabel.textContent = 'کپی شد';
     } catch {
       setMessage('alert', 'لینک صفحه را از نوار آدرس کپی کنید.');
     }
@@ -695,7 +715,7 @@ function openEditor(kind, project, version) {
   $('editor-form').reset();
   setMessage('editor-error', '');
   $('editor-title').textContent = { project: 'ثبت پروژه', edit: 'ویرایش پروژه', update: 'ثبت نسخه', 'edit-version': 'ویرایش نسخه' }[kind];
-  $('editor-submit').textContent = kind === 'edit' || version ? 'ذخیرهٔ تغییرات' : 'انتشار';
+  $('editor-submit').querySelector('.flow-label').textContent = kind === 'edit' || version ? 'ذخیرهٔ تغییرات' : 'انتشار';
   $('body-label').textContent = isUpdate ? 'تغییرات نسخه' : 'توضیح پروژه';
   $('url-label').textContent = isUpdate ? 'لینک نسخه (اختیاری)' : 'لینک پروژه (اختیاری)';
   $('version-field').hidden = !isUpdate;
@@ -763,10 +783,11 @@ $('editor-form')?.addEventListener('submit', async (event) => {
     return;
   }
   const cancel = $('close-editor');
-  const submitText = submit.textContent;
+  const submitLabel = submit.querySelector('.flow-label');
+  const submitText = submitLabel.textContent;
   submit.disabled = true;
   cancel.disabled = true;
-  if (file) submit.textContent = 'در حال بارگذاری…';
+  if (file) submitLabel.textContent = 'در حال بارگذاری…';
   setMessage('editor-error', '');
   try {
     if (kind === 'project') {
@@ -810,7 +831,7 @@ $('editor-form')?.addEventListener('submit', async (event) => {
     else setMessage('editor-error', 'انتشار انجام نشد. دوباره تلاش کنید.');
   } finally {
     submit.disabled = false;
-    submit.textContent = submitText;
+    submitLabel.textContent = submitText;
     cancel.disabled = false;
   }
 });

@@ -8,8 +8,8 @@
   <meta name="robots" content="noindex">
   <title>پنل مدیریت | پروژه‌های هوش مصنوعی</title>
   <link rel="icon" href="../assets/mofid-academy-logo.webp">
-  <link rel="stylesheet" href="../styles.css?v=version-editing">
-  <script type="module" src="../app.js?v=version-editing"></script>
+  <link rel="stylesheet" href="../styles.css?v=flow-button">
+  <script type="module" src="../app.js?v=flow-button"></script>
 </head>
 <body class="projects-site" data-page="admin">
   <a class="skip" href="#main">رفتن به محتوا</a>
@@ -31,7 +31,7 @@
       <h1>پنل مدیریت</h1>
       <div class="actions">
         <button id="new-staff" type="button" class="button secondary" hidden>＋ افزودن نفر</button>
-        <button id="new-project" type="button" class="button primary" hidden>＋ ثبت پروژه</button>
+        <button id="new-project" data-flow-tone="link" type="button" class="button primary" hidden>＋ ثبت پروژه</button>
       </div>
     </div>
     <p id="mode" class="notice" hidden></p>
@@ -75,9 +75,9 @@
         <header class="panel workspace-heading">
           <h2 id="managed-title"></h2>
           <div class="actions">
-            <a id="managed-public-link" class="button secondary">مشاهدهٔ پروژه</a>
+            <a id="managed-public-link" data-flow-tone="link" class="button secondary">مشاهدهٔ پروژه</a>
             <button type="button" id="edit-project" class="button secondary">ویرایش پروژه</button>
-            <button type="button" id="publish-version" class="button primary">ثبت نسخه</button>
+            <button type="button" id="publish-version" data-flow-tone="version" class="button primary">ثبت نسخه</button>
           </div>
         </header>
         <div class="workspace-tools">
@@ -92,7 +92,7 @@
                 <input id="guide-file" name="guide" type="file" accept=".pdf,application/pdf" required>
                 <div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename" dir="auto">فایلی انتخاب نشده</span></div>
               </div>
-              <div class="actions"><button type="submit" class="button secondary">بارگذاری PDF</button></div>
+              <div class="actions"><button type="submit" class="button secondary" data-flow-tone="link">بارگذاری PDF</button></div>
               <p id="guide-status" class="notice" role="status" hidden></p>
             </form>
           </section>
@@ -107,7 +107,7 @@
                 <input id="report-file" name="report" type="file" accept=".pdf,application/pdf" required>
                 <div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename" dir="auto">فایلی انتخاب نشده</span></div>
               </div>
-              <div class="actions"><button type="submit" class="button secondary">بارگذاری گزارش وضعیت</button></div>
+              <div class="actions"><button type="submit" class="button secondary" data-flow-tone="report">بارگذاری گزارش وضعیت</button></div>
               <p id="report-status" class="notice" role="status" hidden></p>
             </form>
           </section>
@@ -151,7 +151,7 @@
               </div>
               <textarea id="staff-reply-body" name="body" rows="2" maxlength="2000" dir="auto" required></textarea>
               <div class="chat-compose-actions">
-                <button type="submit" class="button primary chat-send">
+                <button type="submit" class="button primary chat-send" data-flow-tone="chat">
                   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
                   ارسال پاسخ
                 </button>
@@ -202,7 +202,7 @@
         </div>
       </div>
       <p id="editor-error" role="alert" class="error" hidden></p>
-      <div class="actions"><button class="button primary" id="editor-submit">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
+      <div class="actions"><button class="button primary" id="editor-submit" data-flow-tone="version">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
     </form>
   </dialog>
 </body>

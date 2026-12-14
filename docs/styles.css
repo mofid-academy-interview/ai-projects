@@ -521,3 +521,56 @@ a.chat-quote:hover{text-decoration:underline}
   .dashboard-grid{grid-template-columns:1fr}
   .managed-projects{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 }
+
+/* Flow Button, with action colors shared by links and form controls. */
+.projects-site :is(button,a).flow-button {
+  --flow-accent:#245c94;
+  --flow-foreground:var(--flow-accent);
+  --flow-hover-text:#fff;
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-inline-size:0;
+  max-inline-size:100%;
+  padding-inline:2rem;
+  border:1px solid color-mix(in srgb,var(--flow-accent) 42%,transparent);
+  border-radius:100px;
+  background:color-mix(in srgb,var(--flow-accent) 10%,var(--field));
+  color:var(--flow-foreground);
+  text-align:center;
+  transition:border-radius .6s cubic-bezier(.23,1,.32,1),color .3s,transform .2s;
+}
+.projects-site .flow-button[data-flow-tone=chat]{--flow-accent:#196759}
+.projects-site .flow-button[data-flow-tone=copy]{--flow-accent:#4c587b}
+.projects-site .flow-button[data-flow-tone=version]{--flow-accent:#654194}
+.projects-site .flow-button[data-flow-tone=report]{--flow-accent:#885717}
+:root[data-theme=dark] .projects-site :is(button,a).flow-button{
+  --flow-foreground:color-mix(in srgb,var(--flow-accent) 32%,white);
+  background:color-mix(in srgb,var(--flow-accent) 28%,var(--field));
+}
+.flow-chrome{position:absolute;inset:0;pointer-events:none}
+.flow-label{position:relative;z-index:1;translate:5px 0;transition:translate .65s ease;overflow-wrap:anywhere}
+.projects-site .flow-chrome .flow-arrow{
+  position:absolute;z-index:2;top:50%;width:14px;height:14px;
+  translate:0 -50%;
+  transition:inset-inline-start .7s cubic-bezier(.34,1.56,.64,1),inset-inline-end .7s cubic-bezier(.34,1.56,.64,1);
+}
+.flow-arrow-out{inset-inline-end:.65rem}
+.flow-arrow-in{inset-inline-start:-30%}
+.flow-fill{
+  position:absolute;inset:50% auto auto 50%;width:150%;aspect-ratio:1;
+  translate:-50% -50%;scale:0;opacity:0;border-radius:50%;background:var(--flow-accent);
+  transition:scale .75s cubic-bezier(.19,1,.22,1),opacity .4s ease;
+}
+.projects-site :is(button,a).flow-button:not(:disabled):is(:hover,:focus-visible){
+  border-color:transparent;border-radius:12px;color:var(--flow-hover-text);filter:none;text-decoration:none;
+}
+.flow-button:not(:disabled):is(:hover,:focus-visible) .flow-fill{scale:1;opacity:1}
+.flow-button:not(:disabled):is(:hover,:focus-visible) .flow-arrow-in{inset-inline-start:.65rem}
+.flow-button:not(:disabled):is(:hover,:focus-visible) .flow-arrow-out{inset-inline-end:-30%}
+.flow-button:not(:disabled):is(:hover,:focus-visible) .flow-label{translate:-5px 0}
+.flow-button:active:not(:disabled){transform:scale(.95)}
+@media(prefers-reduced-motion:reduce){
+  .projects-site .flow-button,.flow-button .flow-label,.projects-site .flow-chrome .flow-arrow,.flow-button .flow-fill{transition:none}
+  .flow-button:active:not(:disabled){transform:none}
+}
