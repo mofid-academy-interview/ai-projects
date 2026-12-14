@@ -923,7 +923,7 @@ function renderUpdates(container, updates, project) {
     if (update.pdf_path) pdfs.unshift({ title: 'PDF نسخه', path: update.pdf_path });
     for (const pdf of pdfs) {
       const attachment = make('a', (pdf.title || 'PDF نسخه') + ' ↗', 'external pdf-version-link');
-      externalLink(attachment, projectPdfUrl(pdf.path || pdf.url));
+      externalLink(attachment, safeLink(pdf.url) || projectPdfUrl(pdf.path));
       if (!attachment.hidden) links.append(attachment);
     }
     if (project && canEditVersion(project, update)) {
