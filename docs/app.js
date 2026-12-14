@@ -1082,6 +1082,24 @@ function localDateTimeValue(value) {
   return new Date(time.getTime() - time.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
+function resetVersionPdfRows() {
+  const list = $('version-pdf-list');
+  if (!list) return;
+  list.replaceChildren();
+  addVersionPdfRow();
+}
+function addVersionPdfRow() {
+  const list = $('version-pdf-list');
+  if (!list) return;
+  const row = document.createElement('div');
+  row.className = 'version-pdf-row';
+  row.innerHTML = '<input class="version-pdf-title" placeholder="عنوان PDF" maxlength="160"><div class="pdf-picker"><input class="version-pdf-file" type="file" accept=".pdf,application/pdf"><div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename">فایلی انتخاب نشده</span></div></div>';
+  const input = row.querySelector('.version-pdf-file');
+  const label = row.querySelector('.pdf-filename');
+  input.addEventListener('change', () => { label.textContent = input.files[0]?.name || 'فایلی انتخاب نشده'; });
+  list.append(row);
+}
+
 function openEditor(kind, project, version) {
   if (recoveringAdmin || staffAccount?.must_change_password || (kind === 'project' ? !member : !canManage(project))) return;
   if (kind === 'edit-version' && !canEditVersion(project, version)) return;
@@ -1090,6 +1108,7 @@ function openEditor(kind, project, version) {
   editorProject = project;
   editorVersion = version;
   $('editor-form').reset();
+  resetVersionPdfRows();
   setMessage('editor-error', '');
   $('editor-title').textContent = { project: 'ثبت پروژه', edit: 'ویرایش پروژه', update: 'ثبت نسخه', 'edit-version': 'ویرایش نسخه' }[kind];
   $('editor-submit').querySelector('.flow-label').textContent = kind === 'edit' || version ? 'ذخیرهٔ تغییرات' : 'انتشار';
@@ -1115,6 +1134,7 @@ function openEditor(kind, project, version) {
   $('editor').showModal();
 }
 
+$('add-version-pdf')?.addEventListener('click', addVersionPdfRow);
 $('new-project')?.addEventListener('click', () => openEditor('project'));
 $('edit-project')?.addEventListener('click', () => openEditor('edit', managedProject));
 $('publish-version')?.addEventListener('click', () => openEditor('update', managedProject));
@@ -1142,7 +1162,8 @@ $('editor-form')?.addEventListener('submit', async (event) => {
   const isUpdate = kind === 'update' || kind === 'edit-version';
   if (!submit || submit.disabled || (isUpdate && !canManage(project))) return;
   if (kind === 'edit-version' && !canEditVersion(project, version)) return;
-  const file = isUpdate && client ? $('entry-pdf').files[0] : null;
+  const pdfFiles = isUpdate && client ? [...document.querySelectorAll('.version-pdf-row')].map((row) => ({ title: row.querySelector('.version-pdf-title')?.value.trim(), file: row.querySelector('.version-pdf-file')?.files[0] })).filter((item) => item.file) : [];
+  const file = pdfFiles[0]?.file || null;
   const values = new FormData(event.currentTarget);
   const title = values.get('title').trim();
   const body = values.get('body').trim();
@@ -1180,13 +1201,23 @@ $('editor-form')?.addEventListener('submit', async (event) => {
       const entry = { title, body, url, version: release, announced_at: timestamp };
       const save = (path) => {
         const fields = path ? { ...entry, pdf_path: path } : entry;
-        return version ? saveVersion(project, version, fields) : publish('ai_updates', { ...fields, project_id: project.id });
+        return version ? saveVersion(project, version, fields) : publish('ai_updates', { ...fields, project_id: project.id }, 'id');
       };
+      let savedVersionId = version?.id || null;
       if (file) {
-        await saveProjectPdf(project.id, file, save);
+        const saved = await saveProjectPdf(project.id, file, save);
+        savedVersionId = saved?.id || saved || savedVersionId;
         if (version?.pdf_path) await client.storage.from(projectPdfBucket).remove([version.pdf_path]).catch(() => {});
       } else {
-        await save();
+        const saved = await save();
+        savedVersionId = saved?.id || saved || savedVersionId;
+      }
+      if (savedVersionId && pdfFiles.length) {
+        for (const item of pdfFiles) {
+          const path = await saveProjectPdf(project.id, item.file, (uploadedPath) => uploadedPath);
+          const result = await client.from('ai_update_pdfs').insert({ update_id: savedVersionId, title: item.title || item.file.name.replace(/\\.pdf$/i, ''), url: projectPdfUrl(path), author_id: user.id });
+          if (result.error) throw result.error;
+        }
       }
     }
     $('editor').close();
