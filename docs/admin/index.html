@@ -199,10 +199,13 @@
       <div id="version-pdf-field" hidden>
         <a id="version-current-pdf" class="external version-current-pdf" hidden>مشاهدهٔ PDF فعلی ↗</a>
         <label id="version-pdf-label" for="entry-pdf">فایل PDF نسخه (اختیاری)</label>
-        <div class="pdf-picker">
-          <input id="entry-pdf" name="pdf" type="file" accept=".pdf,application/pdf">
-          <div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename" dir="auto">فایلی انتخاب نشده</span></div>
+        <div id="version-pdf-list">
+          <div class="version-pdf-row">
+            <input class="version-pdf-title" placeholder="عنوان PDF" maxlength="160">
+            <div class="pdf-picker"><input class="version-pdf-file" type="file" accept=".pdf,application/pdf"><div class="pdf-picker-display" aria-hidden="true"><span class="pdf-picker-action">انتخاب PDF</span><span class="pdf-filename" dir="auto">فایلی انتخاب نشده</span></div></div>
+          </div>
         </div>
+        <button id="add-version-pdf" type="button" class="button secondary">＋ افزودن PDF دیگر</button>
       </div>
       <p id="editor-error" role="alert" class="error" hidden></p>
       <div class="actions"><button class="button primary" id="editor-submit" data-flow-tone="version">انتشار</button><button class="button secondary" id="close-editor" type="button">انصراف</button></div>
