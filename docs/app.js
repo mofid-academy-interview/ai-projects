@@ -1046,11 +1046,17 @@ async function render() {
     return;
   }
   const project = active;
-  const [updates, comments, pdfRows] = await Promise.all([
+  const [updates, comments] = await Promise.all([
     read('ai_updates', versionFields, id),
     read('ai_comments', commentFields, id),
-    read('ai_update_pdfs', 'id,update_id,title,url,created_at', id),
   ]);
+  let pdfRows = [];
+  if (client && updates.length) {
+    const result = await client.from('ai_update_pdfs').select('id,update_id,title,url,created_at')
+      .in('update_id', updates.map((update) => update.id)).order('created_at');
+    if (result.error) throw result.error;
+    pdfRows = result.data || [];
+  }
   if (version !== routeVersion) return;
   document.title = project.title + ' | آکادمی مفید';
   const pdfsByUpdate = new Map();
